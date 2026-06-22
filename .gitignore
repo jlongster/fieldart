@@ -1,0 +1,10 @@
+node_modules/
+packages/*/node_modules/
+packages/frontend/dist/
+packages/frontend/test-results/
+packages/frontend/playwright-report/
+packages/frontend/db/*.sqlite
+packages/frontend/tmp/
+packages/backend/.dev.vars
+packages/backend/.wrangler/
+.DS_Store

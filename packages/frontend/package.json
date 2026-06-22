@@ -1,0 +1,43 @@
+{
+  "name": "fieldnote",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run generate:art-api && vite",
+    "build": "bun run generate:art-api && vite build",
+    "generate:art-api": "bun scripts/generate-art-api.ts",
+    "generate:art-api:check": "bun scripts/generate-art-api.ts --check",
+    "decode-source": "bun run scripts/decode-source.ts",
+    "start": "vite preview",
+    "test": "bun test app",
+    "test:browser": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "dependencies": {
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/language": "^6.12.3",
+    "@codemirror/state": "^6.6.0",
+    "@codemirror/view": "^6.43.0",
+    "@lezer/highlight": "^1.2.3",
+    "@pierre/diffs": "^1.2.11",
+    "fflate": "^0.8.3",
+    "jotai": "^2.20.0",
+    "prettier": "^3.8.3",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/bun": "latest",
+    "@types/node": "latest",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "dts-bundle-generator": "^9.5.1",
+    "typescript": "latest",
+    "vite": "^8.0.16"
+  }
+}

@@ -1,0 +1,288 @@
+import { at, progress, type NumberSignal, type Progress, type Signal, type Vec2Signal } from './signals.ts'
+import { lerp } from './math.ts'
+import type { Vec2 } from './types.ts'
+
+export interface ParametricLine {
+  point(context: Progress): Vec2
+  ribbonWidth?: NumberSignal
+  instance?: ConstructionInstance
+}
+
+export interface ConstructionInstance<Attributes extends Record<string, unknown> = Record<string, unknown>> {
+  index: number
+  count: number
+  t: number
+  attributes: Attributes
+}
+
+export interface InstanceTransform {
+  translate?: Vec2
+  scale?: number | Vec2
+  rotate?: number
+}
+
+export interface SampledLine {
+  points: Vec2[]
+  progress: Progress[]
+  length: number
+}
+
+export interface LineModifier {
+  line: ParametricLine
+  weight?: NumberSignal
+  size?: NumberSignal
+}
+
+/** Straight line between two points. Does not accept another ParametricLine or an options object. */
+export const line = (from: Vec2Signal = { x: -0.5, y: 0 }, to: Vec2Signal = { x: 0.5, y: 0 }): ParametricLine => ({
+  point(context) {
+    let start = at(from, context)
+    let end = at(to, context)
+    return { x: lerp(start.x, end.x, context.t), y: lerp(start.y, end.y, context.t) }
+  },
+})
+
+export const circle = (radius: NumberSignal = 0.5, turns: NumberSignal = 1, phase: NumberSignal = 0): ParametricLine => ({
+  point(context) {
+    let angle = context.t * Math.PI * 2 * at(turns, context) + at(phase, context)
+    let r = at(radius, context)
+    return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
+  },
+})
+
+export const spiral = (radius: NumberSignal = (p) => p.t * 0.5, turns: NumberSignal = 3, phase: NumberSignal = 0): ParametricLine => ({
+  point(context) {
+    let angle = context.t * Math.PI * 2 * at(turns, context) + at(phase, context)
+    let r = at(radius, context)
+    return { x: Math.cos(angle) * r, y: Math.sin(angle) * r }
+  },
+})
+
+export const zigzag = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 8): ParametricLine => ({
+  point(context) {
+    let cycles = context.t * at(frequency, context)
+    let triangle = Math.abs((cycles % 1) * 2 - 1) * 2 - 1
+    return { x: context.t - 0.5, y: triangle * at(amplitude, context) }
+  },
+})
+
+/** Arguments are positional: wave(amplitude, frequency, phase). */
+export const wave = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 4, phase: NumberSignal = 0): ParametricLine => ({
+  point(context) {
+    return {
+      x: context.t - 0.5,
+      y: Math.sin(context.t * Math.PI * 2 * at(frequency, context) + at(phase, context)) * at(amplitude, context),
+    }
+  },
+})
+
+export const box = (width: NumberSignal = 1, height: NumberSignal = 1): ParametricLine => ({
+  point(context) {
+    let w = at(width, context)
+    let h = at(height, context)
+    let distance = context.t * 4
+    let side = Math.min(3, Math.floor(distance))
+    let local = distance - side
+    if (side === 0) return { x: lerp(-w / 2, w / 2, local), y: -h / 2 }
+    if (side === 1) return { x: w / 2, y: lerp(-h / 2, h / 2, local) }
+    if (side === 2) return { x: lerp(w / 2, -w / 2, local), y: h / 2 }
+    return { x: -w / 2, y: lerp(h / 2, -h / 2, local) }
+  },
+})
+
+export const square = (size: NumberSignal = 1): ParametricLine => box(size, size)
+
+export const ribbon = (source: ParametricLine, options: { width?: NumberSignal } = {}): ParametricLine => ({
+  point: (context) => source.point(context),
+  ribbonWidth: options.width ?? 0.1,
+  instance: source.instance,
+})
+
+export const lissajous = (a: NumberSignal = 3, b: NumberSignal = 2, delta: NumberSignal = Math.PI / 2, radius: NumberSignal = 0.5): ParametricLine => ({
+  point(context) {
+    let angle = context.t * Math.PI * 2
+    let r = at(radius, context)
+    return { x: Math.sin(at(a, context) * angle + at(delta, context)) * r, y: Math.sin(at(b, context) * angle) * r }
+  },
+})
+
+export function combineLines(...inputs: Array<ParametricLine | [ParametricLine, NumberSignal]>): ParametricLine {
+  if (inputs.length === 0 || inputs.length > 5) throw new RangeError('Combine between 1 and 5 lines')
+  let entries = inputs.map((input) => Array.isArray(input) ? input : [input, 1] as [ParametricLine, NumberSignal])
+  return {
+    point(context) {
+      return entries.reduce((sum, [source, weight]) => {
+        let value = source.point(context)
+        let amount = at(weight, context)
+        return { x: sum.x + value.x * amount, y: sum.y + value.y * amount }
+      }, { x: 0, y: 0 })
+    },
+  }
+}
+
+export const modifier = (
+  line: ParametricLine,
+  options: { weight?: NumberSignal; size?: NumberSignal } = {},
+): LineModifier => ({ line, ...options })
+
+/**
+ * Deforms a base line with virtual modifier lines while preserving the base line's bounds.
+ * A modifier contributes only its deviation from the straight line joining its endpoints.
+ */
+export function stackLines(
+  base: ParametricLine,
+  ...modifiers: LineModifier[]
+): ParametricLine {
+  if (modifiers.length > 4) throw new RangeError('Stack supports one base and up to four modifiers')
+  let raw: ParametricLine = {
+    point(context) {
+      let result = base.point(context)
+      for (let modifier of modifiers) {
+        let start = modifier.line.point(progress(0, context))
+        let end = modifier.line.point(progress(1, context))
+        let current = modifier.line.point(context)
+        let baseline = {
+          x: lerp(start.x, end.x, context.t),
+          y: lerp(start.y, end.y, context.t),
+        }
+        let influence = at(modifier.weight ?? 1, context) * at(modifier.size ?? 1, context)
+        result = {
+          x: result.x + (current.x - baseline.x) * influence,
+          y: result.y + (current.y - baseline.y) * influence,
+        }
+      }
+      return result
+    },
+  }
+  return fitLineToBounds(raw, boundsOfLine(base))
+}
+
+export interface LineBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export function boundsOfLine(source: ParametricLine, samples = 2048): LineBounds {
+  let points = Array.from({ length: samples }, (_, index) =>
+    source.point(progress(index / (samples - 1), { index, count: samples })),
+  )
+  let xs = points.map((point) => point.x)
+  let ys = points.map((point) => point.y)
+  let minimumX = Math.min(...xs)
+  let maximumX = Math.max(...xs)
+  let minimumY = Math.min(...ys)
+  let maximumY = Math.max(...ys)
+  return { x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY }
+}
+
+export function fitLineToBounds(source: ParametricLine, target: LineBounds): ParametricLine {
+  let sourceBounds = boundsOfLine(source)
+  return {
+    point(context) {
+      let value = source.point(context)
+      return {
+        x: target.x + normalize(value.x, sourceBounds.x, sourceBounds.width) * target.width,
+        y: target.y + normalize(value.y, sourceBounds.y, sourceBounds.height) * target.height,
+      }
+    },
+  }
+}
+
+function normalize(value: number, start: number, size: number): number {
+  return size === 0 ? 0.5 : (value - start) / size
+}
+
+/** Rotation is in radians. Scale is uniform. */
+export function transformLine(source: ParametricLine, options: { rotate?: NumberSignal; translate?: Vec2Signal; scale?: NumberSignal } = {}): ParametricLine {
+  let output: ParametricLine = {
+    point(context) {
+      let value = source.point(context)
+      let scale = at(options.scale ?? 1, context)
+      let angle = at(options.rotate ?? 0, context)
+      let translation = at(options.translate ?? { x: 0, y: 0 }, context)
+      let x = value.x * scale
+      let y = value.y * scale
+      return {
+        x: x * Math.cos(angle) - y * Math.sin(angle) + translation.x,
+        y: x * Math.sin(angle) + y * Math.cos(angle) + translation.y,
+      }
+    },
+  }
+  output.ribbonWidth = source.ribbonWidth
+  output.instance = source.instance
+  return output
+}
+
+export function repeatInstances<Attributes extends Record<string, unknown> = Record<string, unknown>>(
+  shape: ParametricLine,
+  options: {
+    count: number
+    attributes?: (instance: Omit<ConstructionInstance<Attributes>, 'attributes'>) => Attributes
+    transform?: (instance: ConstructionInstance<Attributes>) => InstanceTransform
+  },
+): ParametricLine[] {
+  let count = Math.max(0, Math.round(options.count))
+  return Array.from({ length: count }, (_, index) => {
+    let t = count === 1 ? 0.5 : index / (count - 1)
+    let base = { index, count, t }
+    let instance: ConstructionInstance<Attributes> = {
+      ...base,
+      attributes: options.attributes?.(base) ?? {} as Attributes,
+    }
+    let transform = options.transform?.(instance) ?? {}
+    let scale = transform.scale ?? 1
+    let scaleVector = typeof scale === 'number' ? { x: scale, y: scale } : scale
+    let angle = transform.rotate ?? 0
+    let translation = transform.translate ?? { x: 0, y: 0 }
+    return {
+      instance,
+      ribbonWidth: shape.ribbonWidth
+        ? (context) => at(shape.ribbonWidth!, context) * Math.abs(scaleVector.y)
+        : undefined,
+      point(context) {
+        let point = shape.point(context)
+        let x = point.x * scaleVector.x
+        let y = point.y * scaleVector.y
+        return {
+          x: x * Math.cos(angle) - y * Math.sin(angle) + translation.x,
+          y: x * Math.sin(angle) + y * Math.cos(angle) + translation.y,
+        }
+      },
+    }
+  })
+}
+
+export function sampleLine(source: ParametricLine, count = 512): SampledLine {
+  if (count < 2) throw new RangeError('A line requires at least two samples')
+  let raw = Array.from({ length: count }, (_, index) => source.point(progress(index / (count - 1), { index, count })))
+  let distances = [0]
+  for (let index = 1; index < raw.length; index++) {
+    distances.push(distances[index - 1] + Math.hypot(raw[index].x - raw[index - 1].x, raw[index].y - raw[index - 1].y))
+  }
+  let totalLength = distances.at(-1) ?? 0
+  return {
+    points: raw,
+    length: totalLength,
+    progress: raw.map((_, index) => progress(index / (raw.length - 1), { length: distances[index], totalLength, index, count: raw.length })),
+  }
+}
+
+export function repeatAlong(shape: ParametricLine, guide: ParametricLine, options: { count: NumberSignal; scale?: NumberSignal; rotate?: NumberSignal; align?: boolean } ): ParametricLine[] {
+  let count = Math.max(0, Math.round(at(options.count, progress())))
+  return Array.from({ length: count }, (_, index) => {
+    let t = count === 1 ? 0.5 : index / (count - 1)
+    let context = progress(t, { index, count })
+    let center = guide.point(context)
+    let epsilon = 0.0001
+    let before = guide.point(progress(Math.max(0, t - epsilon), { index, count }))
+    let after = guide.point(progress(Math.min(1, t + epsilon), { index, count }))
+    let tangent = Math.atan2(after.y - before.y, after.x - before.x)
+    return transformLine(shape, {
+      translate: center,
+      scale: at(options.scale ?? 1, context),
+      rotate: at(options.rotate ?? 0, context) + (options.align === false ? 0 : tangent),
+    })
+  })
+}
