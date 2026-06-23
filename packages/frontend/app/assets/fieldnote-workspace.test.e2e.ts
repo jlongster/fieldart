@@ -144,48 +144,6 @@ test('applies new source and its parameter instructions together', async ({ page
   expect(new URL(page.url()).searchParams.get('name')).toBe('combined-result')
 })
 
-test('shows newest prompt changes in a log panel that replaces code', async ({ page }) => {
-  let generated = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'logged-result', parameters: { strength: { type: 'number', label: 'Strength', description: '', group: 'Style', default: 0.2, minimum: 0, maximum: 1, step: 0.1 } }, create() { return scene() } })`
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_log' }) }))
-  let responseIndex = 0
-  await page.route('http://localhost:8787/api/opencode/prompt', (route) => {
-    let instruction = responseIndex++ === 0
-      ? { source: generated, parameters: { strength: 0.8 } }
-      : { source: null, parameters: { strength: 0.4 } }
-    return route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ sessionID: 'ses_log', messages: [{ type: 'assistant', content: [{ type: 'text', text: JSON.stringify(instruction) }] }] }),
-    })
-  })
-  await page.goto('http://localhost:44100')
-  await page.waitForFunction(() => document.querySelector<HTMLElement>('section[aria-label="Artwork preview"]')?.dataset.ready === 'true')
-  let prompt = page.getByLabel('Describe how to change the artwork')
-  await prompt.fill('First source change')
-  await page.getByRole('button', { name: 'Apply prompt' }).click()
-  await expect(page.getByRole('heading', { name: 'logged-result' })).toBeVisible()
-  await prompt.fill('Second parameter change')
-  await page.getByRole('button', { name: 'Apply prompt' }).click()
-  await expect(page.getByLabel('Strength parameter')).toHaveValue('0.4')
-
-  await page.getByRole('button', { name: 'Code', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Study source code' })).toBeVisible()
-  await page.getByRole('button', { name: 'Log', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Study source code' })).not.toBeVisible()
-  let log = page.getByRole('region', { name: 'Artwork change log' })
-  await expect(log).toBeVisible()
-  let entries = log.locator('.log-entry')
-  await expect(entries).toHaveCount(2)
-  await expect(entries.nth(0)).toContainText('Second parameter change')
-  await expect(entries.nth(0)).toContainText('strength')
-  await expect(entries.nth(0)).toContainText('0.8')
-  await expect(entries.nth(0)).toContainText('0.4')
-  await expect(entries.nth(1)).toContainText('First source change')
-  await expect(entries.nth(1).locator('.log-diff')).toBeVisible()
-  await expect(entries.nth(1)).toContainText('strength')
-  await log.getByRole('button', { name: 'Close' }).click()
-  await expect(log).not.toBeVisible()
-})
-
 test('rolls back generated source when a parameter instruction is invalid', async ({ page }) => {
   let generated = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'should-rollback', parameters: {}, create() { return scene() } })`
   await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_rollback' }) }))
@@ -349,13 +307,12 @@ test('opens the integrated highlighted code panel', async ({ page }) => {
   let codeBounds = await codePanel.boundingBox()
   let artBounds = await artwork.boundingBox()
   let parameterBounds = await parameters.boundingBox()
-  expect(codeBounds!.x + codeBounds!.width).toBeLessThanOrEqual(artBounds!.x + 1)
   expect(artBounds!.x + artBounds!.width).toBeLessThanOrEqual(parameterBounds!.x + 1)
+  expect(parameterBounds!.x + parameterBounds!.width).toBeLessThanOrEqual(codeBounds!.x + 1)
   let editor = page.locator('.cm-editor')
   await expect(editor).toBeVisible()
   await expect(editor.locator('.cm-line span').first()).toBeVisible()
-  let lineCount = await editor.locator('.cm-content').innerText().then((text) => text.split('\n').length)
-  expect(await editor.locator('.cm-lineNumbers .cm-gutterElement').count()).toBeGreaterThanOrEqual(lineCount)
+  await expect(editor.locator('.cm-lineNumbers')).toHaveCount(0)
   await page.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(codePanel).not.toBeVisible()
 })

@@ -39,10 +39,15 @@ export class FieldArtUser extends DurableObject<Env> {
   private readonly eventsReady: Promise<void>
   private readonly chatgpt: ChatGPTCredentialManager
   private readonly chatgptCookies: ChatGPTCloudflareCookies
+  private readonly pendingTools = new Map<string, { resolve: (value: { content?: string; message?: string; path?: string; patch?: string; additions?: number; deletions?: number; validationError?: string }) => void; reject: (error: Error) => void; timeout: ReturnType<typeof setTimeout> }>()
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
-    this.opencode = OpenCodeRuntime.make(ctx.storage, env.FIELDART_SECRET)
+    ctx.blockConcurrencyWhile(async () => {
+      const legacyContext = await ctx.storage.list({ prefix: "context:" })
+      if (legacyContext.size > 0) await ctx.storage.delete([...legacyContext.keys()])
+    })
+    this.opencode = OpenCodeRuntime.make(ctx.storage, env.FIELDART_SECRET, (sessionID, request) => this.executeArtworkTool(sessionID, request))
     this.eventsReady = this.opencode.runPromise(
       OpenCodeRuntime.listenEvents((event) => {
         const sessionID = (event.data as { sessionID?: unknown }).sessionID
@@ -72,8 +77,46 @@ export class FieldArtUser extends DurableObject<Env> {
     }
   }
 
+  private executeArtworkTool(sessionID: string, request: import("./artwork-tools").ArtworkTools.Request) {
+    const socket = this.ctx.getWebSockets(sessionID)[0]
+    if (!socket) return Promise.reject(new Error("The artwork browser is not connected. Open the artwork and try again."))
+    const id = crypto.randomUUID()
+    return new Promise<{ content?: string; message?: string; path?: string; patch?: string; additions?: number; deletions?: number; validationError?: string }>((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        this.pendingTools.delete(id)
+        reject(new Error("The artwork browser did not answer the tool call"))
+      }, 30_000)
+      this.pendingTools.set(id, { resolve, reject, timeout })
+      try {
+        socket.send(JSON.stringify({ type: "fieldart.file.request", id, request }))
+      } catch (error) {
+        clearTimeout(timeout)
+        this.pendingTools.delete(id)
+        reject(error instanceof Error ? error : new Error("Unable to contact the artwork browser"))
+      }
+    })
+  }
+
   webSocketMessage(socket: WebSocket, message: ArrayBuffer | string) {
     if (message === "ping") socket.send("pong")
+    if (typeof message !== "string") return
+    try {
+      const response = JSON.parse(message) as { type?: unknown; id?: unknown; ok?: unknown; result?: unknown; error?: unknown }
+      if (response.type !== "fieldart.file.response" || typeof response.id !== "string") return
+      const pending = this.pendingTools.get(response.id)
+      if (!pending) return
+      clearTimeout(pending.timeout)
+      this.pendingTools.delete(response.id)
+      if (response.ok === true && typeof response.result === "object" && response.result !== null) {
+        console.log("[FieldArt tools] Browser operation succeeded", { id: response.id, result: response.result })
+        pending.resolve(response.result as { content?: string; message?: string; path?: string; patch?: string; additions?: number; deletions?: number; validationError?: string })
+        return
+      }
+      console.error("[FieldArt tools] Browser operation failed", { id: response.id, error: response.error })
+      pending.reject(new Error(typeof response.error === "string" ? response.error : "Artwork tool failed"))
+    } catch {
+      return
+    }
   }
 
   webSocketClose(socket: WebSocket, code: number, reason: string, wasClean: boolean) {
@@ -111,6 +154,10 @@ export class FieldArtUser extends DurableObject<Env> {
     if (request.method === "POST" && url.pathname === "/api/opencode/session") {
       const session = await this.opencode.runPromise(OpenCodeRuntime.createSession)
       return Response.json({ sessionID: session.id }, { status: 201 })
+    }
+
+    if (request.method === "GET" && url.pathname === "/api/opencode/tools") {
+      return Response.json({ tools: await this.opencode.runPromise(OpenCodeRuntime.toolNames) })
     }
 
     const abortMatch = url.pathname.match(/^\/api\/opencode\/session\/([^/]+)\/abort$/)

@@ -42,6 +42,12 @@ On connection, the server replays durable events for the session. It then forwar
 
 The frontend derives its conversation state from these events. In particular, `session.next.prompt.admitted` makes a submitted user message visible immediately.
 
+## Artwork Tool Transport
+
+The same socket carries internal `fieldart.file.request` frames when an OpenCode `read`, `edit`, or `write` tool executes. The browser performs the operation against its authoritative `artwork.ts`, validates mutations, and responds with `fieldart.file.response`.
+
+These transport frames are not OpenCode events. The corresponding model-visible lifecycle remains the native OpenCode tool event sequence (`session.next.tool.called`, `session.next.tool.success`, and `session.next.tool.failed`).
+
 ## Keepalive
 
 Sending the exact text `ping` receives the exact text `pong`. The frontend may ignore `pong`.

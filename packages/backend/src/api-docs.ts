@@ -59,9 +59,11 @@ Continue an existing session:
 \`\`\`json
 {
   "sessionID": "ses_...",
-  "text": "Follow-up question"
+  "text": "Make it blue"
 }
 \`\`\`
+
+\`text\` becomes the OpenCode user message. FieldArt system instructions and the artwork API contract are owned by the backend.
 
 ### Success Response
 
@@ -136,6 +138,8 @@ Upgrade this request to a WebSocket. The server replays durable events and then 
 \`\`\`
 
 The stream includes live text and reasoning deltas. Derive conversation state from the events and deduplicate replayed events by \`id\`. Sending the text \`ping\` receives \`pong\`.
+
+The socket must remain connected while a prompt runs. Native OpenCode \`read\`, \`edit\`, and \`write\` calls are executed by the browser against its authoritative \`artwork.ts\` source and represented to clients through the normal OpenCode tool events.
 
 Browser WebSockets use the FieldArt session cookie in ChatGPT mode. In Zen development mode, where browsers cannot set \`x-fieldart-user\` during a WebSocket handshake, pass the same stable ID as \`?user=<user-id>\`.
 

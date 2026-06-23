@@ -1,12 +1,14 @@
 import { useAtomValue } from 'jotai'
-import { MultiFileDiff } from '@pierre/diffs/react'
-import { memo } from 'react'
+import { PatchDiff } from '@pierre/diffs/react'
+import { memo, useRef, useState } from 'react'
+import { Streamdown } from 'streamdown'
 
 import type { NumberParameterDefinition, StudyParameterDefinition, StudyParameters } from './study-definition.ts'
 import { workspaceController } from './workspace-controller.ts'
-import { updateWorkspace, workspaceAtom, type PromptChangeLogEntry } from './workspace-state.ts'
+import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
-import { conversationFromEvents, type OpenCodeEvent } from './assets/opencode-events.ts'
+import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type OpenCodeEvent } from './assets/opencode-events.ts'
+import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
 import './styles.css'
 
 export function FieldnoteApp() {
@@ -15,9 +17,7 @@ export function FieldnoteApp() {
   let groups = parameterGroups(definitions)
   return (
     <main className="workspace">
-      <div className={`body-grid ${state.showCode || state.showLog ? 'with-left-panel' : ''} ${state.showConversation ? 'with-conversation' : ''}`}>
-        {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
-        {state.showLog && <LogPanel entries={state.promptLog} themeMode={state.themeMode} />}
+      <div className={`body-grid ${state.showCode || state.showConversation ? 'with-side-panel' : ''}`}>
         <section aria-label="Artwork preview" className="artwork-preview" ref={workspaceController.setViewport}>
           <div className={`artwork-frame ${state.renderProcessing ? 'processing' : ''}`}>
             {state.renderNotice && <div className={`render-notice ${state.renderFailed ? 'failed' : ''}`} role={state.renderFailed ? 'alert' : 'status'} aria-live="polite"><span className="render-notice-dot" />{state.renderNotice}</div>}
@@ -29,13 +29,11 @@ export function FieldnoteApp() {
             <StudyIdentity name={state.name || state.definition?.id || 'Loading study'} editing={state.editingName} draft={state.draftName} />
             <p>URL source preview. Every seed is repeatable.</p>
             <div className="study-actions">
-              <button onClick={() => workspaceController.toggleDebug()}>Debug</button>
               <button onClick={() => workspaceController.toggleCode()}>Code</button>
-              <button onClick={() => workspaceController.toggleLog()}>Log</button>
               <button onClick={() => workspaceController.toggleConversation()}>Conversation</button>
             </div>
           </div>
-          <ArtworkPrompt text={state.promptText} pending={state.promptPending} ready={Boolean(state.definition)} />
+          <ArtworkPrompt id="artwork-prompt" text={state.promptText} pending={state.promptPending} ready={Boolean(state.definition)} inactive={state.showConversation} focusTargetID="conversation-artwork-prompt" />
           {groups.map(([group, entries]) => <ControlGroup key={group} title={group}>
             {entries.filter(([key]) => key !== 'seed').map(([key, definition]) => <ParameterControl key={key} parameterKey={key} definition={definition} value={state.parameters[key]} />)}
           </ControlGroup>)}
@@ -45,71 +43,128 @@ export function FieldnoteApp() {
             <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
           </div>
           <p className="export-detail">3300 × 5100 px · sRGB PNG</p>
+          <button className="debug-action" onClick={() => workspaceController.toggleDebug()}>Debug</button>
         </aside>
-        {state.showConversation && <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} />}
+        {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
+        {state.showConversation && <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />}
       </div>
       {state.showDebug && <DebugPanel />}
     </main>
   )
 }
 
-function ConversationPanel({ events, status }: { events: OpenCodeEvent[]; status: string }) {
+function ConversationPanel({ events, status, resetting, themeMode, promptText, promptPending, promptReady }: { events: OpenCodeEvent[]; status: string; resetting: boolean; themeMode: 'light' | 'dark'; promptText: string; promptPending: boolean; promptReady: boolean }) {
   let messages = conversationFromEvents(events)
-  let items = messages.flatMap(conversationItems)
+  let items = conversationDisplayItems(messages)
   return <section aria-label="OpenCode conversation" className="conversation-panel">
-    <header><strong>Conversation</strong><button onClick={() => workspaceController.toggleConversation()}>Close</button></header>
-    <div className="conversation-list">
-      {status && <p className="conversation-status">{status}</p>}
-      {items.map((item) => <ConversationMessage key={item.key} side={item.side} label={item.label} text={item.text} />)}
+    <header><strong>Conversation</strong><div className="conversation-actions"><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button><button onClick={() => workspaceController.toggleConversation()}>Close</button></div></header>
+    <div className="conversation-list" ref={workspaceController.setConversationList}>
+      <div className="conversation-content" ref={workspaceController.setConversationContent}>
+        {status && <p className="conversation-status">{status}</p>}
+        {items.map((item) => item.type === 'user'
+          ? <UserMessage key={item.id} message={item.message} />
+          : item.type === 'text'
+            ? <AssistantText key={item.id} part={item.part} />
+            : <ActivityGroup key={item.id} entries={item.entries} themeMode={themeMode} />)}
+      </div>
+    </div>
+    <div className="conversation-prompt">
+      <ArtworkPrompt id="conversation-artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
     </div>
   </section>
 }
 
-const ConversationMessage = memo(function ConversationMessage({ side, label, text }: { side: string; label: string; text: string }) {
-  return <article className={`conversation-message ${side}`}>
-    {label && <span>{label}</span>}
-    <pre>{text}</pre>
+const UserMessage = memo(function UserMessage({ message }: { message: ConversationMessage }) {
+  return <article className="conversation-message user">
+    {message.content.map((part) => <ConversationPartView key={part.id} part={part} />)}
   </article>
 })
 
-function conversationItems(message: unknown, messageIndex: number) {
-  let record = isRecord(message) ? message : {}
-  let type = typeof record.type === 'string' ? record.type : 'message'
-  let side = type === 'user' ? 'user' : 'assistant'
-  let id = typeof record.id === 'string' ? record.id : `message-${messageIndex}`
-  if (type === 'assistant' && Array.isArray(record.content)) {
-    return record.content.map((part, partIndex) => {
-      let partRecord = isRecord(part) ? part : {}
-      let partID = typeof partRecord.id === 'string' ? partRecord.id : `part-${partIndex}`
-      return {
-        key: `${id}:${partID}`,
-        side,
-        label: typeof partRecord.type === 'string' && partRecord.type !== 'text' ? partRecord.type : '',
-        text: conversationText(part),
-      }
-    })
-  }
-  return [{ key: id, side, label: type === 'user' || type === 'assistant' ? '' : type, text: conversationText(record.text ?? record.content ?? message) }]
+const AssistantText = memo(function AssistantText({ part }: { part: Extract<ConversationPart, { type: 'text' }> }) {
+  return <article className="conversation-message assistant conversation-message-text">
+    <ConversationPartView part={part} />
+  </article>
+})
+
+const ActivityGroup = memo(function ActivityGroup({ entries, themeMode }: { entries: Array<{ id: string; part: ConversationActivityPart }>; themeMode: 'light' | 'dark' }) {
+  let [expanded, setExpanded] = useState(false)
+  let hidden = entries.slice(0, -5)
+  let visible = entries.slice(-5)
+  return <section className="conversation-activity-group" aria-label="Thoughts and tool calls">
+    {hidden.length > 0 && !expanded && <button className="conversation-activity-more" onClick={() => setExpanded(true)}><span className="conversation-activity-icon" aria-hidden="true">+</span><span className="conversation-activity-label">{hidden.length} more thoughts and tool calls</span></button>}
+    {expanded && hidden.map((entry) => <ActivityItem key={entry.id} part={entry.part} themeMode={themeMode} />)}
+    {visible.map((entry) => <ActivityItem key={entry.id} part={entry.part} themeMode={themeMode} />)}
+  </section>
+})
+
+function ActivityItem({ part, themeMode }: { part: ConversationActivityPart; themeMode: 'light' | 'dark' }) {
+  return <div className={`conversation-activity-item conversation-activity-${part.type}`}>
+    <ConversationPartView part={part} themeMode={themeMode} />
+  </div>
 }
 
-function conversationText(value: unknown): string {
-  if (typeof value === 'string') return value
-  if (isRecord(value) && typeof value.text === 'string') return value.text
-  try { return JSON.stringify(value, null, 2) ?? String(value) } catch { return String(value) }
+function ConversationPartView({ part, themeMode = 'light' }: { part: ConversationPart; themeMode?: 'light' | 'dark' }) {
+  if (part.type === 'tool') return <ToolPart part={part} themeMode={themeMode} />
+  if (part.type === 'reasoning') return <ReasoningPart part={part} />
+  if (!part.text) return part.streaming ? <span className={`conversation-${part.type}-pending`} aria-label={`${part.type} in progress`} /> : null
+  return <div className={`conversation-part conversation-${part.type}`}>
+    <Markdown text={part.text} streaming={part.streaming} />
+  </div>
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+function ReasoningPart({ part }: { part: Extract<ConversationPart, { type: 'reasoning' }> }) {
+  let summary = reasoningSummary(part.text)
+  return <details className="conversation-disclosure conversation-reasoning-details">
+    <summary><span>{summary.title ?? 'Thought'}</span></summary>
+    <div className="conversation-reasoning-content">
+      {summary.body ? <Markdown text={summary.body} streaming={part.streaming} /> : <span className="conversation-reasoning-pending" aria-label="Reasoning in progress" />}
+    </div>
+  </details>
 }
 
-function ArtworkPrompt({ text, pending, ready }: { text: string; pending: boolean; ready: boolean }) {
-  return <form className={`artwork-prompt ${pending ? 'processing' : ''}`} onSubmit={(event) => { event.preventDefault(); workspaceController.promptArtwork() }}>
-    <label className="sr-only" htmlFor="artwork-prompt">Describe how to change the artwork</label>
+function ToolPart({ part, themeMode }: { part: Extract<ConversationPart, { type: 'tool' }>; themeMode: 'light' | 'dark' }) {
+  return <details className={`conversation-disclosure conversation-tool conversation-tool-details ${part.status}`}>
+    <summary><span>{part.name}</span></summary>
+    {part.text && <div className="conversation-tool-output">
+      {part.name === 'read' && part.status === 'completed'
+        ? <pre className="conversation-read-output"><code>{part.text}</code></pre>
+        : part.name === 'edit' && part.edit
+          ? <><EditToolDiff edit={part.edit} themeMode={themeMode} />{part.status === 'error' && <p className="conversation-tool-error">{part.text}</p>}</>
+          : part.status === 'error'
+            ? <p className="conversation-tool-error">{part.text}</p>
+          : <Markdown text={part.text} streaming={part.status === 'running'} />}
+      {part.status === 'completed' && part.validationError && <p className="conversation-tool-warning">Validation failed: {part.validationError}</p>}
+    </div>}
+  </details>
+}
+
+function EditToolDiff({ edit, themeMode }: { edit: { path: string; patch: string; additions?: number; deletions?: number }; themeMode: 'light' | 'dark' }) {
+  return <div className="conversation-edit-diff">
+    <PatchDiff
+      patch={edit.patch}
+      options={{
+        diffStyle: 'unified', diffIndicators: 'bars', disableFileHeader: true, overflow: 'wrap', themeType: themeMode,
+        disableBackground: false, lineDiffType: 'word-alt', hunkSeparators: 'simple', collapsedContextThreshold: 0,
+        parseDiffOptions: { context: 0 },
+      }}
+      disableWorkerPool
+    />
+  </div>
+}
+
+const Markdown = memo(function Markdown({ text, streaming }: { text: string; streaming: boolean }) {
+  return <Streamdown className="conversation-markdown" controls={false} mode={streaming ? 'streaming' : 'static'}>{text}</Streamdown>
+})
+
+function ArtworkPrompt({ id, text, pending, ready, inactive = false, focusTargetID }: { id: string; text: string; pending: boolean; ready: boolean; inactive?: boolean; focusTargetID?: string }) {
+  let disabled = pending || !ready || inactive
+  return <form className={`artwork-prompt ${disabled ? 'disabled' : ''} ${pending ? 'processing' : ''}`} onSubmit={(event) => { event.preventDefault(); workspaceController.promptArtwork() }}>
+    <label className="sr-only" htmlFor={id}>Describe how to change the artwork</label>
     <textarea
-      id="artwork-prompt"
+      id={id}
       rows={1}
       value={text}
-      disabled={pending || !ready}
+      disabled={disabled}
       placeholder="Describe how you want to change the artwork…"
       onChange={(event) => updateWorkspace({ promptText: event.currentTarget.value })}
       onKeyDown={(event) => {
@@ -128,7 +183,25 @@ function ArtworkPrompt({ text, pending, ready }: { text: string; pending: boolea
             <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" /></svg>
           </button>}
     </div>
+    {inactive && focusTargetID && <button type="button" className="artwork-prompt-redirect" aria-label="Focus conversation prompt" onClick={() => focusPrompt(focusTargetID)} />}
   </form>
+}
+
+function focusPrompt(id: string) {
+  let input = document.getElementById(id)
+  input?.focus()
+  if (!input || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  input.closest('.artwork-prompt')?.animate([
+    { transform: 'translateY(0)', easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
+    { transform: 'translateY(-44px)', offset: 0.18, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
+    { transform: 'translateY(0)', offset: 0.36, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
+    { transform: 'translateY(-25px)', offset: 0.51, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
+    { transform: 'translateY(0)', offset: 0.66, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
+    { transform: 'translateY(-12px)', offset: 0.77, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
+    { transform: 'translateY(0)', offset: 0.88, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
+    { transform: 'translateY(-4px)', offset: 0.94, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
+    { transform: 'translateY(0)' },
+  ], { duration: 1500 })
 }
 
 function DebugPanel() {
@@ -167,7 +240,7 @@ function StudyIdentity({ name, editing, draft }: { name: string; editing: boolea
 
 function CodePanel({ codeStatus }: { codeStatus: string }) {
   return <section aria-label="Study source code" className="code-panel">
-    <header><div><strong>Source</strong></div><div className="code-actions">
+    <header><div><strong>Code</strong></div><div className="code-actions">
       <button onClick={() => workspaceController.runDraft()}>Run</button>
       <button onClick={() => workspaceController.formatSource()}>Format</button>
       <button onClick={() => workspaceController.toggleCode()}>Close</button>
@@ -175,50 +248,6 @@ function CodePanel({ codeStatus }: { codeStatus: string }) {
     <div aria-label="CodeMirror source inspector" className="code-mirror-host" ref={codeMirrorHostRef} />
     {codeStatus && <p className="code-status" aria-live="polite">{codeStatus}</p>}
   </section>
-}
-
-function LogPanel({ entries, themeMode }: { entries: PromptChangeLogEntry[]; themeMode: 'light' | 'dark' }) {
-  return <section aria-label="Artwork change log" className="log-panel">
-    <header><strong>Log</strong><button onClick={() => workspaceController.toggleLog()}>Close</button></header>
-    <div className="log-list">
-      {entries.length === 0 && <p className="log-empty">Prompted artwork changes will appear here.</p>}
-      {entries.map((entry) => <article className="log-entry" key={entry.id}>
-        <header>
-          <strong>{entry.instruction}</strong>
-          <time dateTime={new Date(entry.createdAt).toISOString()}>{new Date(entry.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>
-        </header>
-        {entry.parameters.length > 0 && <dl className="log-parameters">
-          {entry.parameters.map((parameter) => <div key={parameter.name}>
-            <dt>{parameter.name}</dt>
-            <dd><code>{formatLogValue(parameter.before)}</code><span aria-hidden="true">→</span><code>{formatLogValue(parameter.after)}</code></dd>
-          </div>)}
-        </dl>}
-        {entry.source && <div className="log-diff">
-          <MultiFileDiff
-            oldFile={{ name: 'artwork.js', contents: entry.source.before, cacheKey: `${entry.id}-before` }}
-            newFile={{ name: 'artwork.js', contents: entry.source.after, cacheKey: `${entry.id}-after` }}
-            options={{
-              diffStyle: 'unified',
-              diffIndicators: 'bars',
-              disableFileHeader: true,
-              overflow: 'wrap',
-              themeType: themeMode,
-              disableBackground: false,
-              lineDiffType: 'word-alt',
-              hunkSeparators: 'simple',
-              collapsedContextThreshold: 0,
-              parseDiffOptions: { context: 0 },
-            }}
-            disableWorkerPool
-          />
-        </div>}
-      </article>)}
-    </div>
-  </section>
-}
-
-function formatLogValue(value: string | number | boolean | undefined) {
-  return value === undefined ? 'unset' : typeof value === 'string' ? JSON.stringify(value) : String(value)
 }
 
 function codeMirrorHostRef(node: HTMLDivElement | null) {
@@ -231,10 +260,55 @@ function ControlGroup({ title, children }: React.PropsWithChildren<{ title: stri
 }
 
 function ParameterControl({ parameterKey, definition, value }: { parameterKey: string; definition: StudyParameterDefinition; value: string | number | boolean }) {
-  if (definition.type === 'number' || definition.type === 'integer') return <label className="range-control"><span>{definition.label}</span><output>{formatNumber(Number(value), definition.step)}</output><input type="range" aria-label={`${definition.label} parameter`} min={definition.minimum} max={definition.maximum} step={definition.step} value={Number(value)} onChange={(event) => workspaceController.setParameter(parameterKey, event.currentTarget.valueAsNumber)} /></label>
+  if (definition.type === 'number' || definition.type === 'integer') return <NumericParameterControl parameterKey={parameterKey} definition={definition} value={Number(value)} />
   if (definition.type === 'boolean') return <label className="boolean-control"><span>{definition.label}</span><input type="checkbox" aria-label={`${definition.label} parameter`} checked={Boolean(value)} onChange={(event) => workspaceController.setParameter(parameterKey, event.currentTarget.checked)} /></label>
   if (definition.type === 'color') return <OklchColorControl parameterKey={parameterKey} label={definition.label} value={String(value)} />
   return <label className="text-control"><span>{definition.label}</span><input type="text" value={String(value)} onChange={(event) => workspaceController.setParameter(parameterKey, event.currentTarget.value)} /></label>
+}
+
+function NumericParameterControl({ parameterKey, definition, value }: { parameterKey: string; definition: Extract<StudyParameterDefinition, { type: 'number' | 'integer' }>; value: number }) {
+  let [editing, setEditing] = useState(false)
+  let [draft, setDraft] = useState('')
+  let cancelEdit = useRef(false)
+  let span = definition.maximum - definition.minimum
+  let progress = span === 0 ? 0 : clamp((value - definition.minimum) / span, 0, 1) * 100
+  let formatted = formatNumber(value, definition.step)
+  let commit = (raw: string) => {
+    setEditing(false)
+    if (cancelEdit.current) {
+      cancelEdit.current = false
+      return
+    }
+    let parsed = Number(raw)
+    if (!Number.isFinite(parsed)) return
+    let next = clamp(parsed, definition.minimum, definition.maximum)
+    workspaceController.setParameter(parameterKey, definition.type === 'integer' ? Math.round(next) : next)
+  }
+  return <div className="range-control">
+    <span title={definition.label}>{definition.label}</span>
+    <input style={{ '--range-progress': `${progress}%` } as React.CSSProperties} type="range" aria-label={`${definition.label} parameter`} min={definition.minimum} max={definition.maximum} step={definition.step} value={value} onChange={(event) => workspaceController.setParameter(parameterKey, event.currentTarget.valueAsNumber)} />
+    <input
+      className="range-value-input"
+      type="number"
+      aria-label={`Edit ${definition.label} value`}
+      value={editing ? draft : formatted}
+      step={definition.step}
+      onFocus={(event) => {
+        setDraft(String(value))
+        setEditing(true)
+        event.currentTarget.select()
+      }}
+      onChange={(event) => setDraft(event.currentTarget.value)}
+      onBlur={(event) => commit(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+        if (event.key === 'Escape') {
+          cancelEdit.current = true
+          event.currentTarget.blur()
+        }
+      }}
+    />
+  </div>
 }
 
 function OklchColorControl({ parameterKey, label, value }: { parameterKey: string; label: string; value: string }) {

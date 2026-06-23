@@ -4,7 +4,6 @@ import { javascript } from '@codemirror/lang-javascript'
 import {
   drawSelection,
   EditorView,
-  lineNumbers,
   keymap,
 } from '@codemirror/view'
 
@@ -55,7 +54,6 @@ export function createCodeMirrorInspector(options: {
     extensions: [
       javascript(),
       syntaxHighlighting(defaultHighlightStyle),
-      lineNumbers(),
       drawSelection(),
       contextConfig,
       keymap.of([{ key: 'Mod-Enter', run: () => { options.onRun(); return true } }]),
@@ -109,8 +107,6 @@ const fieldnoteTheme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'var(--editor-surface)', color: 'var(--editor-text)', fontSize: '10.5px' },
   '.cm-scroller': { overflow: 'auto', fontFamily: "'SFMono-Regular', Consolas, 'Liberation Mono', monospace", lineHeight: '1.58' },
   '.cm-content': { padding: '16px 0 32px' },
-  '.cm-gutters': { backgroundColor: 'var(--editor-gutter-surface)', color: 'var(--editor-gutter-text)', borderRight: '1px solid var(--editor-gutter-border)' },
-  '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px 0 10px' },
   '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },
   '.cm-cursor': { borderLeftColor: 'var(--editor-cursor)' },
   '.cm-copy-context-button': { position: 'absolute', zIndex: 20, left: 0, width: '38px', height: '16.59px', padding: 0, border: 0, background: 'var(--editor-gutter-surface)', color: 'var(--editor-action-text)', cursor: 'pointer', fontSize: '11px', lineHeight: 1 },

@@ -7,6 +7,10 @@ import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse 
 import { builtinStudySources, builtinStudyUrl, blankStudySource } from './assets/builtin-study-sources.ts'
 import { createCodeMirrorInspector, type CodeMirrorInspector } from './assets/code-mirror-inspector.ts'
 import { formatArtworkSource } from './assets/code-inspector.ts'
+import { applyArtworkFileRequest, parseArtworkFileRequest } from './assets/artwork-file.ts'
+import { artworkPatch } from './assets/artwork-diff.ts'
+import { isConversationNearBottom } from './assets/conversation-scroll.ts'
+import { SerialQueue } from './assets/serial-queue.ts'
 import { appendOpenCodeEvent, parseOpenCodeEvent } from './assets/opencode-events.ts'
 import { decodeSource, encodeSource, isCompressedSource } from './assets/source-codec.ts'
 import { getScreenPixelRatio, observeScreenPixelRatio, resolveScreenResolution } from './assets/screen-resolution.ts'
@@ -47,9 +51,18 @@ class WorkspaceController {
   private promptAbort?: AbortController
   private promptPreviousSource?: string
   private conversationSocket?: WebSocket
+  private conversationReady?: Promise<void>
   private conversationSessionID?: string
   private conversationReconnect?: ReturnType<typeof setTimeout>
+  private conversationList?: HTMLElement
+  private conversationContent?: HTMLElement
+  private conversationScrollObserver?: ResizeObserver
+  private conversationPinned = true
+  private readonly artworkToolQueue = new SerialQueue()
   private readonly onPopState = () => { this.loadLocation() }
+  private readonly onConversationScroll = () => {
+    if (this.conversationList) this.conversationPinned = isConversationNearBottom(this.conversationList)
+  }
 
   start() {
     if (this.started) return
@@ -86,6 +99,8 @@ class WorkspaceController {
     this.screenAbort?.abort()
     this.promptAbort?.abort()
     this.disconnectConversation()
+    this.setConversationList(null)
+    this.setConversationContent(null)
     clearTimeout(this.parameterTimer)
     this.parameterTimer = undefined
     this.disposeWorker(new Error('Rendering stopped'))
@@ -118,6 +133,36 @@ class WorkspaceController {
     this.resizePreview()
   }
 
+  setConversationList = (element: HTMLElement | null) => {
+    if (this.conversationList === element) return
+    this.conversationList?.removeEventListener('scroll', this.onConversationScroll)
+    this.conversationList = element ?? undefined
+    this.conversationPinned = true
+    element?.addEventListener('scroll', this.onConversationScroll, { passive: true })
+    this.observeConversationScroll()
+  }
+
+  setConversationContent = (element: HTMLElement | null) => {
+    if (this.conversationContent === element) return
+    this.conversationContent = element ?? undefined
+    this.observeConversationScroll()
+  }
+
+  private observeConversationScroll() {
+    this.conversationScrollObserver?.disconnect()
+    this.conversationScrollObserver = undefined
+    if (!this.conversationList || !this.conversationContent) return
+    this.conversationScrollObserver = new ResizeObserver(() => this.scrollConversationToBottom())
+    this.conversationScrollObserver.observe(this.conversationList)
+    this.conversationScrollObserver.observe(this.conversationContent)
+    this.scrollConversationToBottom()
+  }
+
+  private scrollConversationToBottom() {
+    if (!this.conversationPinned || !this.conversationList) return
+    this.conversationList.scrollTop = this.conversationList.scrollHeight
+  }
+
   mountCodeMirror(parent: HTMLElement) {
     this.codeInspector?.destroy()
     let state = workspaceStore.get(workspaceAtom)
@@ -135,20 +180,39 @@ class WorkspaceController {
 
   toggleCode() {
     let show = !workspaceStore.get(workspaceAtom).showCode
-    flushSync(() => updateWorkspace({ showCode: show, showLog: false, codeStatus: '' }))
-  }
-
-  toggleLog() {
-    let show = !workspaceStore.get(workspaceAtom).showLog
-    flushSync(() => updateWorkspace({ showLog: show, showCode: false, codeStatus: '' }))
+    flushSync(() => updateWorkspace({ showCode: show, showConversation: false, codeStatus: '' }))
   }
 
   toggleConversation() {
     let state = workspaceStore.get(workspaceAtom)
     let show = !state.showConversation
-    flushSync(() => updateWorkspace({ showConversation: show }))
+    flushSync(() => updateWorkspace({ showConversation: show, showCode: false, codeStatus: '' }))
     if (show) this.connectConversation(artworkSession(state.source))
-    else this.disconnectConversation()
+  }
+
+  async resetConversation() {
+    let state = workspaceStore.get(workspaceAtom)
+    if (state.conversationResetting) return
+    let previousSessionID = artworkSession(state.source)
+    this.promptAbort?.abort()
+    if (previousSessionID && state.promptPending) {
+      await abortArtworkSession({ sessionID: previousSessionID, userID: this.promptUserID() }).catch((error) => {
+        console.error('[Fieldnote conversation] Could not stop the previous session before reset', { previousSessionID, error })
+      })
+    }
+    updateWorkspace({ conversationResetting: true, conversationEvents: [], conversationStatus: 'Resetting…', promptPending: false, renderProcessing: false })
+    try {
+      let sessionID = await createArtworkSession({ userID: this.promptUserID() })
+      let source = workspaceStore.get(workspaceAtom).source
+      storeArtworkSession(sessionID, source)
+      this.conversationPinned = true
+      await this.connectConversation(sessionID)
+      updateWorkspace({ conversationStatus: '' })
+    } catch (error) {
+      updateWorkspace({ conversationStatus: error instanceof Error ? `Reset failed: ${error.message}` : 'Reset failed.' })
+    } finally {
+      updateWorkspace({ conversationResetting: false })
+    }
   }
 
   toggleDebug() {
@@ -287,7 +351,6 @@ class WorkspaceController {
       return
     }
     let previousSource = state.source
-    let previousParameters = state.parameters
     let requestID = crypto.randomUUID()
     this.promptAbort?.abort()
     let abort = new AbortController()
@@ -299,17 +362,18 @@ class WorkspaceController {
       artwork: state.name || state.definition?.id,
       currentSourceLength: previousSource.length,
     })
-    updateWorkspace({ promptPending: true, renderNotice: 'Preparing artwork session…', renderFailed: false, renderProcessing: true })
+    updateWorkspace({ promptText: '', promptPending: true, renderNotice: 'Preparing artwork session…', renderFailed: false, renderProcessing: true })
     try {
       let sessionID = artworkSession(previousSource)
       if (!sessionID) {
         updateWorkspace({ renderNotice: 'Creating artwork session…', renderFailed: false, renderProcessing: true })
         sessionID = await createArtworkSession({ userID: this.promptUserID(), signal: abort.signal })
         storeArtworkSession(sessionID, previousSource)
-        if (workspaceStore.get(workspaceAtom).showConversation) this.connectConversation(sessionID)
+        await this.connectConversation(sessionID)
         console.info('[Fieldnote prompt] Session stored for this tab', { requestID, sessionID, reused: false })
       } else {
         console.info('[Fieldnote prompt] Reusing tab session', { requestID, sessionID })
+        await this.connectConversation(sessionID)
       }
       if (abort.signal.aborted) {
         console.info('[Fieldnote prompt] Prompt aborted after session creation', { requestID, sessionID })
@@ -319,86 +383,24 @@ class WorkspaceController {
       let result = await requestArtworkEdit({
         instruction,
         source: previousSource,
-        parameters: state.parameters,
-        parameterDefinitions: state.definition?.parameters ?? {},
         userID: this.promptUserID(),
         sessionID,
         signal: abort.signal,
       })
-      let { source, parameters } = result.instructions
       if (abort.signal.aborted) {
         console.info('[Fieldnote prompt] Prompt aborted after generation', { requestID })
         return
       }
-      console.info('[Fieldnote prompt] Executing artwork instructions', {
-        requestID,
-        sourceLength: source?.length,
-        parameters,
-      })
-      updateWorkspace({ renderNotice: 'Applying artwork changes…', renderFailed: false, renderProcessing: true })
-      let previousName = state.name
-      let sourceApplied = source ? await this.replaceSource(source, undefined, false) : true
-      if (abort.signal.aborted) {
-        console.info('[Fieldnote prompt] Prompt aborted during validation', { requestID })
-        return
-      }
-      if (!sourceApplied) {
-        let message = workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '')
-        updateWorkspace({ source: previousSource })
-        this.codeInspector?.setSource(previousSource)
-        console.error('[Fieldnote prompt] Generated source failed validation', { requestID, message, source })
-        throw new Error(message)
-      }
-      let parametersApplied: boolean
-      try {
-        parametersApplied = await this.applyPromptParameters(parameters)
-      } catch (error) {
-        parametersApplied = false
-        console.error('[Fieldnote prompt] Parameter instructions were invalid', { requestID, parameters, error })
-        if (source) {
-          await this.replaceSource(previousSource, previousName, false)
-          await this.applyPromptParameters(previousParameters)
-        }
-        throw error
-      }
-      if (!parametersApplied) {
-        let message = workspaceStore.get(workspaceAtom).renderNotice || 'Parameter changes failed'
-        if (source) {
-          await this.replaceSource(previousSource, previousName, false)
-          await this.applyPromptParameters(previousParameters)
-        }
-        throw new Error(message)
-      }
-      if (source) this.commitSourceUrl(source, workspaceStore.get(workspaceAtom).name)
-      let finalParameters = workspaceStore.get(workspaceAtom).parameters
-      let parameterChanges = Object.keys(parameters).flatMap((name) => {
-        let before = previousParameters[name]
-        let after = finalParameters[name]
-        return after !== undefined && before !== after ? [{ name, before, after }] : []
-      })
-      let sourceChange = source && source !== previousSource ? { before: previousSource, after: source } : undefined
-      if (sourceChange || parameterChanges.length > 0) {
-        updateWorkspace((current) => ({
-          ...current,
-          promptLog: [{
-            id: crypto.randomUUID(),
-            createdAt: Date.now(),
-            instruction,
-            ...(sourceChange ? { source: sourceChange } : {}),
-            parameters: parameterChanges,
-          }, ...current.promptLog],
-        }))
-      }
+      let source = workspaceStore.get(workspaceAtom).source
       console.info('[Fieldnote prompt] Artwork updated successfully', {
         requestID,
         artwork: workspaceStore.get(workspaceAtom).name,
-        sourceLength: source?.length,
-        parameters,
+        sourceLength: source.length,
         url: location.href,
       })
       this.promptPreviousSource = undefined
-      if (source) updateArtworkSessionSource(source)
-      updateWorkspace({ promptText: '', renderNotice: '', renderFailed: false, renderProcessing: false })
+      updateArtworkSessionSource(source)
+      updateWorkspace({ renderNotice: '', renderFailed: false, renderProcessing: false })
     } catch (error) {
       if (abort.signal.aborted) {
         console.info('[Fieldnote prompt] Prompt aborted', { requestID })
@@ -470,11 +472,14 @@ class WorkspaceController {
     return created
   }
 
-  private connectConversation(sessionID: string | undefined) {
+  private connectConversation(sessionID: string | undefined): Promise<void> {
+    if (sessionID && this.conversationSessionID === sessionID && this.conversationSocket) {
+      return this.conversationReady ?? Promise.resolve()
+    }
     this.disconnectConversation()
     if (!sessionID) {
       updateWorkspace({ conversationEvents: [], conversationStatus: 'Start a prompt to create a conversation.' })
-      return
+      return Promise.resolve()
     }
     this.conversationSessionID = sessionID
     updateWorkspace({ conversationEvents: [], conversationStatus: 'Connecting…' })
@@ -483,10 +488,30 @@ class WorkspaceController {
     url.searchParams.set('user', this.promptUserID())
     let socket = new WebSocket(url)
     this.conversationSocket = socket
+    this.conversationReady = new Promise((resolve, reject) => {
+      socket.addEventListener('open', () => resolve(), { once: true })
+      socket.addEventListener('error', () => reject(new Error('Could not connect to the artwork session')), { once: true })
+    })
     socket.addEventListener('message', (event) => {
       if (socket !== this.conversationSocket || typeof event.data !== 'string' || event.data === 'pong') return
       try {
-        let message = parseOpenCodeEvent(JSON.parse(event.data))
+        let value: unknown = JSON.parse(event.data)
+        if (isRecord(value) && value.type === 'fieldart.file.request' && typeof value.id === 'string' && isRecord(value.request)) {
+          let id = value.id
+          let request = value.request
+          this.artworkToolQueue.run(() => this.executeArtworkFileRequest(request)).then(
+            (result) => {
+              console.info('[Fieldnote tools] File operation succeeded', { id, request, result })
+              socket.send(JSON.stringify({ type: 'fieldart.file.response', id, ok: true, result }))
+            },
+            (error) => {
+              console.error('[Fieldnote tools] File operation failed', { id, request, error })
+              socket.send(JSON.stringify({ type: 'fieldart.file.response', id, ok: false, error: error instanceof Error ? error.message : 'Artwork tool failed' }))
+            },
+          )
+          return
+        }
+        let message = parseOpenCodeEvent(value)
         if (!message || message.properties.sessionID !== sessionID) return
         updateWorkspace((state) => ({ ...state, conversationEvents: appendOpenCodeEvent(state.conversationEvents, message), conversationStatus: '' }))
       } catch {
@@ -496,10 +521,27 @@ class WorkspaceController {
     socket.addEventListener('close', () => {
       if (socket !== this.conversationSocket) return
       this.conversationSocket = undefined
+      this.conversationReady = undefined
       if (!workspaceStore.get(workspaceAtom).showConversation || this.conversationSessionID !== sessionID) return
       updateWorkspace({ conversationStatus: 'Reconnecting…' })
       this.conversationReconnect = setTimeout(() => this.connectConversation(sessionID), 1_000)
     })
+    return this.conversationReady
+  }
+
+  private async executeArtworkFileRequest(request: Record<string, unknown>) {
+    let current = workspaceStore.get(workspaceAtom).source
+    let operation = parseArtworkFileRequest(request)
+    let result = applyArtworkFileRequest(current, operation)
+    if ('content' in result) return result
+    let source = result.source
+    let applied = await this.replaceSource(source, undefined, false)
+    let validationError = applied ? undefined : workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '')
+    this.commitSourceUrl(source, workspaceStore.get(workspaceAtom).name)
+    updateArtworkSessionSource(source)
+    return operation.type === 'edit'
+      ? { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', current, source), validationError }
+      : { message: 'Wrote artwork.ts successfully', validationError }
   }
 
   private disconnectConversation() {
@@ -508,6 +550,7 @@ class WorkspaceController {
     this.conversationSessionID = undefined
     let socket = this.conversationSocket
     this.conversationSocket = undefined
+    this.conversationReady = undefined
     socket?.close(1000, 'Conversation panel closed')
   }
 
@@ -707,6 +750,10 @@ function validatePromptParameter(key: string, value: string | number | boolean, 
   if (value < definition.minimum || value > definition.maximum) {
     throw new Error(`Parameter ${key} must be from ${definition.minimum} through ${definition.maximum}`)
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export const workspaceController = new WorkspaceController()

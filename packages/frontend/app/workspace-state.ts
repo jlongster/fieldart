@@ -2,15 +2,7 @@ import { atom, createStore } from 'jotai'
 
 import type { ArtworkDescriptor } from './artwork-worker-protocol.ts'
 import type { OpenCodeEvent } from './assets/opencode-events.ts'
-import type { StudyParameters, StudyParameterValue } from './study-definition.ts'
-
-export interface PromptChangeLogEntry {
-  id: string
-  createdAt: number
-  instruction: string
-  source?: { before: string; after: string }
-  parameters: Array<{ name: string; before?: StudyParameterValue; after: StudyParameterValue }>
-}
+import type { StudyParameters } from './study-definition.ts'
 
 export interface WorkspaceState {
   name: string
@@ -19,10 +11,10 @@ export interface WorkspaceState {
   definition?: ArtworkDescriptor
   status: string
   showCode: boolean
-  showLog: boolean
   showConversation: boolean
   conversationEvents: OpenCodeEvent[]
   conversationStatus: string
+  conversationResetting: boolean
   themeMode: 'light' | 'dark'
   exportLabel: string
   editingName: boolean
@@ -30,7 +22,6 @@ export interface WorkspaceState {
   codeStatus: string
   promptText: string
   promptPending: boolean
-  promptLog: PromptChangeLogEntry[]
   canvasGeneration: number
   renderNotice: string
   renderFailed: boolean
@@ -60,10 +51,10 @@ export const workspaceAtom = atom<WorkspaceState>({
   parameters: {},
   status: 'Preparing study…',
   showCode: false,
-  showLog: false,
   showConversation: false,
   conversationEvents: [],
   conversationStatus: '',
+  conversationResetting: false,
   themeMode: 'light',
   exportLabel: 'Export',
   editingName: false,
@@ -71,7 +62,6 @@ export const workspaceAtom = atom<WorkspaceState>({
   codeStatus: '',
   promptText: '',
   promptPending: false,
-  promptLog: [],
   canvasGeneration: 0,
   renderNotice: '',
   renderFailed: false,

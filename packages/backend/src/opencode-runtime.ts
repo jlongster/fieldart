@@ -29,6 +29,8 @@ import * as OpenCodeDatabase from "./database/opencode-database"
 import { ChatGPTCredentialManager } from "./auth/chatgpt-credential"
 import { ChatGPTCloudflareCookies } from "./auth/chatgpt-cloudflare-cookies"
 import { inferenceConfig } from "./inference-config"
+import { ArtworkTools } from "./artwork-tools"
+import * as FieldArtSystemContext from "./fieldart-system-context"
 
 const client = (storage: DurableObjectStorage) => {
   if (inferenceConfig.method === "zen") {
@@ -60,14 +62,16 @@ const permission = Layer.succeed(
   }),
 )
 
-export const layer = (storage: DurableObjectStorage, secret: string) => {
+export const layer = (storage: DurableObjectStorage, secret: string, executeTool: ArtworkTools.Execute) => {
   const database = OpenCodeDatabase.layer(storage)
   const events = EventV2.layer.pipe(Layer.provide(database))
   const projector = SessionProjector.layer.pipe(Layer.provide(events), Layer.provide(database))
   const store = SessionStore.layer.pipe(Layer.provide(database))
+  const applicationTools = ApplicationTools.layer
+  const artworkTools = ArtworkTools.layer(executeTool).pipe(Layer.provide(applicationTools))
   const registry = ToolRegistry.layer.pipe(
     Layer.provide(permission),
-    Layer.provide(ApplicationTools.layer),
+    Layer.provide(applicationTools),
     Layer.provide(NoopToolOutputStore),
   )
   const chatgptCredentials = new ChatGPTCredentialManager(storage, secret)
@@ -125,6 +129,8 @@ export const layer = (storage: DurableObjectStorage, secret: string) => {
   )
   const location = Location.layer({ directory: workspaceDirectory }).pipe(Layer.provide(SimpleProject))
   const config = Layer.succeed(Config.Service, Config.Service.of({ entries: () => Effect.succeed([]) }))
+  const systemContext = SystemContextRegistry.layer
+  const fieldartSystemContext = FieldArtSystemContext.layer.pipe(Layer.provide(systemContext))
   const runner = SessionRunnerLLM.layer.pipe(
     Layer.provide(database),
     Layer.provide(store),
@@ -132,7 +138,7 @@ export const layer = (storage: DurableObjectStorage, secret: string) => {
     Layer.provide(client(storage)),
     Layer.provide(registry),
     Layer.provide(modelResolver),
-    Layer.provide(SystemContextRegistry.layer),
+    Layer.provide(systemContext),
     Layer.provide(location),
     Layer.provide(AgentV2.layer),
     Layer.provide(skillGuidance),
@@ -155,12 +161,12 @@ export const layer = (storage: DurableObjectStorage, secret: string) => {
     Layer.provide(SimpleProject),
     Layer.provide(execution),
   )
-  return Layer.mergeAll(sessions, projector, events, database)
+  return Layer.mergeAll(sessions, projector, events, database, registry, artworkTools, systemContext, fieldartSystemContext)
 }
 
-export type Runtime = ManagedRuntime.ManagedRuntime<SessionV2.Service | EventV2.Service, never>
-export const make = (storage: DurableObjectStorage, secret: string): Runtime =>
-  ManagedRuntime.make(layer(storage, secret) as any) as Runtime
+export type Runtime = ManagedRuntime.ManagedRuntime<SessionV2.Service | EventV2.Service | ToolRegistry.Service, never>
+export const make = (storage: DurableObjectStorage, secret: string, executeTool: ArtworkTools.Execute): Runtime =>
+  ManagedRuntime.make(layer(storage, secret, executeTool) as any) as Runtime
 
 export const runPrompt = (text: string, sessionID?: string) =>
   Effect.gen(function* () {
@@ -188,6 +194,11 @@ export const listenEvents = (listener: (event: EventV2.Payload) => void) =>
     const events = yield* EventV2.Service
     yield* events.listen((event) => Effect.sync(() => listener(event)))
   })
+
+export const toolNames = Effect.gen(function* () {
+  const tools = yield* ToolRegistry.Service
+  return (yield* tools.materialize()).definitions.map((tool) => tool.name)
+})
 
 export const createSession = Effect.gen(function* () {
   const sessions = yield* SessionV2.Service
