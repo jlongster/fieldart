@@ -104,10 +104,10 @@ export function createCodeMirrorInspector(options: {
 }
 
 const fieldnoteTheme = EditorView.theme({
-  '&': { height: '100%', backgroundColor: 'var(--editor-surface)', color: 'var(--editor-text)', fontSize: '10.5px' },
+  '&': { height: '100%', backgroundColor: 'var(--surface-background)', color: 'var(--text-primary)', fontSize: '10.5px' },
   '.cm-scroller': { overflow: 'auto', fontFamily: "'SFMono-Regular', Consolas, 'Liberation Mono', monospace", lineHeight: '1.58' },
   '.cm-content': { padding: '16px 0 32px' },
-  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--editor-selection) !important' },
-  '.cm-cursor': { borderLeftColor: 'var(--editor-cursor)' },
-  '.cm-copy-context-button': { position: 'absolute', zIndex: 20, left: 0, width: '38px', height: '16.59px', padding: 0, border: 0, background: 'var(--editor-gutter-surface)', color: 'var(--editor-action-text)', cursor: 'pointer', fontSize: '11px', lineHeight: 1 },
+  '.cm-selectionBackground, &.cm-focused .cm-selectionBackground': { backgroundColor: 'var(--surface-offset) !important' },
+  '.cm-cursor': { borderLeftColor: 'var(--text-primary)' },
+  '.cm-copy-context-button': { position: 'absolute', zIndex: 20, left: 0, width: '38px', height: '16.59px', padding: 0, border: 0, background: 'var(--surface-offset)', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '11px', lineHeight: 1 },
 })

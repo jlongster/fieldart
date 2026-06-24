@@ -1,5 +1,5 @@
 import type { StudyParameterDefinition, StudyParameters } from './study-definition.ts'
-import type { SampledColor } from './assets/artwork-theme.ts'
+import type { SampledColor } from './assets/color/artwork-theme.ts'
 
 export interface ArtworkDescriptor {
   id: string

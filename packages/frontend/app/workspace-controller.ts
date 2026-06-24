@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom'
 
-import { deriveArtworkTheme } from './assets/artwork-theme.ts'
+import { deriveArtworkTheme, type ArtworkTheme, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
+import { type OklchColor } from './assets/color/artwork-tint.ts'
 import { abortArtworkSession, artworkBackendURL, createArtworkSession, requestArtworkEdit } from './assets/artwork-prompt.ts'
 import { artworkSession, clearArtworkSession, reconcileArtworkSession, storeArtworkSession, updateArtworkSessionSource } from './assets/artwork-session.ts'
 import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse } from './artwork-worker-protocol.ts'
@@ -180,14 +181,45 @@ class WorkspaceController {
 
   toggleCode() {
     let show = !workspaceStore.get(workspaceAtom).showCode
-    flushSync(() => updateWorkspace({ showCode: show, showConversation: false, codeStatus: '' }))
+    flushSync(() => updateWorkspace({ showCode: show, showConversation: false, showColors: false, codeStatus: '' }))
   }
 
   toggleConversation() {
     let state = workspaceStore.get(workspaceAtom)
     let show = !state.showConversation
-    flushSync(() => updateWorkspace({ showConversation: show, showCode: false, codeStatus: '' }))
+    flushSync(() => updateWorkspace({ showConversation: show, showCode: false, showColors: false, codeStatus: '' }))
     if (show) this.connectConversation(artworkSession(state.source))
+  }
+
+  toggleColors() {
+    let show = !workspaceStore.get(workspaceAtom).showColors
+    flushSync(() => updateWorkspace({ showColors: show, showCode: false, showConversation: false, codeStatus: '' }))
+  }
+
+  setThemeColor(mode: ArtworkTheme['mode'], name: string, color: OklchColor) {
+    updateWorkspace((state) => ({
+      ...state,
+      themeColorOverrides: {
+        ...state.themeColorOverrides,
+        [mode]: { ...state.themeColorOverrides[mode], [name]: color },
+      },
+    }))
+    this.reapplyArtworkTheme()
+  }
+
+  setThemeConfiguration(mode: ArtworkTheme['mode'], update: Partial<ThemeConfiguration['light']>) {
+    updateWorkspace((state) => ({
+      ...state,
+      themeConfiguration: {
+        ...state.themeConfiguration,
+        [mode]: {
+          ...state.themeConfiguration[mode],
+          ...update,
+          cool: { ...state.themeConfiguration[mode].cool, ...update.cool },
+        },
+      },
+    }))
+    this.reapplyArtworkTheme()
   }
 
   async resetConversation() {
@@ -657,10 +689,18 @@ class WorkspaceController {
   }
 
   private applyArtworkTheme(colors: Parameters<typeof deriveArtworkTheme>[0]) {
-    let theme = deriveArtworkTheme(colors)
+    this.themeColors = colors.map((color) => ({ ...color }))
+    this.reapplyArtworkTheme()
+  }
+
+  private themeColors: Parameters<typeof deriveArtworkTheme>[0] = []
+
+  private reapplyArtworkTheme() {
+    let state = workspaceStore.get(workspaceAtom)
+    let theme = deriveArtworkTheme(this.themeColors, state.themeConfiguration, state.themeColorOverrides)
     document.documentElement.dataset.theme = theme.mode
     for (let [name, value] of Object.entries(theme.variables)) document.documentElement.style.setProperty(name, value)
-    updateWorkspace({ themeMode: theme.mode })
+    updateWorkspace({ themeMode: theme.mode, themeTemperature: theme.temperature, themeBaseVariables: theme.baseVariables, themeVariables: theme.variables })
   }
 
   private disposeWorker(error: Error) {

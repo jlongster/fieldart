@@ -2,6 +2,7 @@ import { atom, createStore } from 'jotai'
 
 import type { ArtworkDescriptor } from './artwork-worker-protocol.ts'
 import type { OpenCodeEvent } from './assets/opencode-events.ts'
+import { defaultThemeConfiguration, emptyThemeColorOverrides, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
 import type { StudyParameters } from './study-definition.ts'
 
 export interface WorkspaceState {
@@ -12,10 +13,16 @@ export interface WorkspaceState {
   status: string
   showCode: boolean
   showConversation: boolean
+  showColors: boolean
   conversationEvents: OpenCodeEvent[]
   conversationStatus: string
   conversationResetting: boolean
   themeMode: 'light' | 'dark'
+  themeTemperature: number
+  themeBaseVariables: Record<string, string>
+  themeVariables: Record<string, string>
+  themeConfiguration: ThemeConfiguration
+  themeColorOverrides: ThemeColorOverrides
   exportLabel: string
   editingName: boolean
   draftName: string
@@ -52,10 +59,16 @@ export const workspaceAtom = atom<WorkspaceState>({
   status: 'Preparing study…',
   showCode: false,
   showConversation: false,
+  showColors: false,
   conversationEvents: [],
   conversationStatus: '',
   conversationResetting: false,
   themeMode: 'light',
+  themeTemperature: 0,
+  themeBaseVariables: {},
+  themeVariables: {},
+  themeConfiguration: structuredClone(defaultThemeConfiguration),
+  themeColorOverrides: structuredClone(emptyThemeColorOverrides),
   exportLabel: 'Export',
   editingName: false,
   draftName: '',

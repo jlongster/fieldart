@@ -1,5 +1,5 @@
 import type { Scene } from '../generative/index.ts'
-import type { SampledColor } from './artwork-theme.ts'
+import type { SampledColor } from './color/artwork-theme.ts'
 
 const pointVertex = `#version 300 es
 in vec2 a_position; in float a_radius; in float a_softness; in vec4 a_color;

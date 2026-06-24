@@ -207,14 +207,14 @@ test('derives a light or dark tinted interface from rendered artwork pixels', as
   await page.goto(`http://localhost:44100/?source=${encodeURIComponent(encodeSource(source))}`)
   await page.waitForFunction(() => document.querySelector<HTMLElement>('section[aria-label="Artwork preview"]')?.dataset.ready === 'true')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-  let darkSidebar = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-sidebar'))
-  expect(darkSidebar).toContain('oklch(28%')
+  let darkSurface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-background'))
+  expect(darkSurface).toContain('oklch(28%')
 
   await page.getByLabel('Dark parameter').uncheck()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  let lightSidebar = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-sidebar'))
-  expect(lightSidebar).toContain('oklch(96%')
-  expect(lightSidebar).not.toBe(darkSidebar)
+  let lightSurface = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--surface-background'))
+  expect(lightSurface).toContain('oklch(98.7%')
+  expect(lightSurface).not.toBe(darkSurface)
 })
 
 test('edits OKLCH color parameters', async ({ page }) => {

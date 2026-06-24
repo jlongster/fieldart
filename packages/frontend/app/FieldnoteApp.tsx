@@ -9,6 +9,8 @@ import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
 import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type OpenCodeEvent } from './assets/opencode-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
+import { baseThemeVariables, semanticColorMappings, type ArtworkTheme, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
+import { analyzeArtworkTint } from './assets/color/artwork-tint.ts'
 import './styles.css'
 
 export function FieldnoteApp() {
@@ -17,7 +19,7 @@ export function FieldnoteApp() {
   let groups = parameterGroups(definitions)
   return (
     <main className="workspace">
-      <div className={`body-grid ${state.showCode || state.showConversation ? 'with-side-panel' : ''}`}>
+      <div className={`body-grid ${state.showCode || state.showConversation || state.showColors ? 'with-side-panel' : ''}`}>
         <section aria-label="Artwork preview" className="artwork-preview" ref={workspaceController.setViewport}>
           <div className={`artwork-frame ${state.renderProcessing ? 'processing' : ''}`}>
             {state.renderNotice && <div className={`render-notice ${state.renderFailed ? 'failed' : ''}`} role={state.renderFailed ? 'alert' : 'status'} aria-live="polite"><span className="render-notice-dot" />{state.renderNotice}</div>}
@@ -31,6 +33,7 @@ export function FieldnoteApp() {
             <div className="study-actions">
               <button onClick={() => workspaceController.toggleCode()}>Code</button>
               <button onClick={() => workspaceController.toggleConversation()}>Conversation</button>
+              <button onClick={() => workspaceController.toggleColors()}>Colors</button>
             </div>
           </div>
           <ArtworkPrompt id="artwork-prompt" text={state.promptText} pending={state.promptPending} ready={Boolean(state.definition)} inactive={state.showConversation} focusTargetID="conversation-artwork-prompt" />
@@ -47,6 +50,7 @@ export function FieldnoteApp() {
         </aside>
         {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
         {state.showConversation && <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />}
+        {state.showColors && <ColorsPanel mode={state.themeMode} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
       </div>
       {state.showDebug && <DebugPanel />}
     </main>
@@ -250,6 +254,125 @@ function CodePanel({ codeStatus }: { codeStatus: string }) {
   </section>
 }
 
+function ColorsPanel({ mode, overrides, configuration }: { mode: ArtworkTheme['mode']; overrides: ThemeColorOverrides; configuration: ThemeConfiguration }) {
+  let [selectedTool, setSelectedTool] = useState<'color' | 'tinting'>('color')
+  let [selectedMode, setSelectedMode] = useState<ArtworkTheme['mode']>(mode)
+  let [tintSample, setTintSample] = useState('oklch(70% 0.100 0)')
+  let families = ['gray', 'red', 'amber']
+  let steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+  let variables = baseThemeVariables(selectedMode, overrides)
+  return <section aria-label="Development tools" className="colors-panel">
+    <header><div className="devtool-heading"><strong>Devtool:</strong><select aria-label="Devtool" value={selectedTool} onChange={(event) => setSelectedTool(event.currentTarget.value as 'color' | 'tinting')}><option value="color">Color</option><option value="tinting">Tinting</option></select></div><button onClick={() => workspaceController.toggleColors()}>Close</button></header>
+    <div className="colors-panel-content">
+      {selectedTool === 'color' ? <>
+      <div className="colors-mode-switch" aria-label="Color theme mode">
+        <button className={selectedMode === 'light' ? 'selected' : ''} onClick={() => setSelectedMode('light')}>Light</button>
+        <button className={selectedMode === 'dark' ? 'selected' : ''} onClick={() => setSelectedMode('dark')}>Dark</button>
+      </div>
+      <section className="colors-devtool-section">
+        <h2>Base palette</h2>
+        <div className="theme-color-table-wrap"><table className="theme-color-table">
+          <thead><tr><th scope="col">Hue</th>{steps.map((step) => <th key={step} scope="col">{step}</th>)}</tr></thead>
+          <tbody>{families.map((family) => <tr key={family}>
+            <th scope="row">{family}</th>
+            {steps.map((step) => {
+              let name = `--${family}-${step}`
+              return <td key={step}><ThemeColorControl mode={selectedMode} name={name} value={variables[name]} /></td>
+            })}
+          </tr>)}</tbody>
+        </table></div>
+      </section>
+      <section className="colors-devtool-section">
+        <h2>Semantic colors</h2>
+        <div className="semantic-color-list">
+          {Object.entries(semanticColorMappings[selectedMode]).map(([name, mapping]) => <div className="semantic-color-row" key={name}>
+            <span className="semantic-color-swatch" style={{ background: mapping.alpha === undefined ? variables[mapping.primitive] : `color-mix(in oklch, ${variables[mapping.primitive]} ${mapping.alpha * 100}%, transparent)` }} />
+            <code>{name.replace(/^--/, '')}</code>
+            <span>{mapping.primitive.replace(/^--/, '')}{mapping.alpha === undefined ? '' : ` / ${mapping.alpha}`}</span>
+          </div>)}
+        </div>
+      </section>
+      <section className="colors-devtool-section">
+        <h2>Temperature bias</h2>
+        <TemperatureModeControl mode={selectedMode} value={configuration[selectedMode]} />
+      </section>
+      </> : <TintingDevtool value={tintSample} onChange={setTintSample} />}
+    </div>
+  </section>
+}
+
+function TintingDevtool({ value, onChange }: { value: string; onChange(value: string): void }) {
+  let resolved = safeOklch(value)
+  let samples = Array.from({ length: 20 }, (_, index) => {
+    let hue = index * 360 / 19
+    let sample = formatOklch({ l: resolved.l, c: resolved.c, h: hue })
+    let rgb = color(sample)
+    let temperature = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }]).temperature
+    return { hue, sample, temperature }
+  })
+  let width = 400
+  let height = 210
+  let inset = { top: 14, right: 10, bottom: 28, left: 32 }
+  let plotWidth = width - inset.left - inset.right
+  let plotHeight = height - inset.top - inset.bottom
+  let x = (index: number) => inset.left + index / (samples.length - 1) * plotWidth
+  let y = (temperature: number) => inset.top + (1 - (temperature + 1) / 2) * plotHeight
+  let line = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.temperature).toFixed(2)}`).join(' ')
+  return <div className="tinting-devtool">
+    <section className="colors-devtool-section">
+      <h2>Sample color</h2>
+      <div className="tinting-sample-control">
+        <OklchPicker id="tinting-sample" label="Tinting sample" title="Tinting sample" value={value} lockHue onChange={onChange} />
+        <div><strong>L {Math.round(resolved.l * 100)}</strong><span>C {resolved.c.toFixed(3)} · hue varies 0–360°</span></div>
+      </div>
+    </section>
+    <section className="colors-devtool-section">
+      <h2>Temperature across hue</h2>
+      <svg className="temperature-graph" role="img" aria-label="Temperature across twenty hue samples" viewBox={`0 0 ${width} ${height}`}>
+        <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(1)} y2={y(1)} />
+        <line className="temperature-axis temperature-zero" x1={inset.left} x2={width - inset.right} y1={y(0)} y2={y(0)} />
+        <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(-1)} y2={y(-1)} />
+        <text x="3" y={y(1) + 3}>+1</text><text x="9" y={y(0) + 3}>0</text><text x="3" y={y(-1) + 3}>-1</text>
+        <path className="temperature-line" d={line} />
+        {samples.map((sample, index) => <g key={sample.hue}>
+          <circle cx={x(index)} cy={y(sample.temperature)} r="4" fill={sample.sample} />
+          <title>{`${sample.hue}°: ${sample.temperature.toFixed(3)}`}</title>
+        </g>)}
+        {[0, 90, 180, 270, 360].map((hue) => <text key={hue} className="temperature-hue-label" x={inset.left + hue / 360 * plotWidth} y={height - 7} textAnchor={hue === 0 ? 'start' : hue === 360 ? 'end' : 'middle'}>{hue}°</text>)}
+      </svg>
+      <div className="temperature-sample-list">{samples.map((sample) => <div key={sample.hue}><span style={{ background: sample.sample }} /><code>{sample.hue.toFixed(0)}°</code><output>{sample.temperature.toFixed(3)}</output></div>)}</div>
+    </section>
+  </div>
+}
+
+function ThemeColorControl({ mode, name, value }: { mode: ArtworkTheme['mode']; name: string; value: string }) {
+  let label = name.replace(/^--/, '')
+  return <OklchPicker id={`${mode}-${label}`} label={`${mode} ${label}`} title={label} value={value} onChange={(next) => {
+    let parsed = safeOklch(next)
+    workspaceController.setThemeColor(mode, name, { l: parsed.l * 100, c: parsed.c, h: parsed.h })
+  }} />
+}
+
+function TemperatureModeControl({ mode, value }: { mode: ArtworkTheme['mode']; value: ThemeConfiguration['light'] }) {
+  return <div className="temperature-mode-control">
+    <h3>{mode}</h3>
+    <label className="temperature-strength"><span>Strength</span><input aria-label={`${mode} temperature strength`} type="range" min={0} max={2} step={0.01} value={value.strength} onChange={(event) => workspaceController.setThemeConfiguration(mode, { strength: event.currentTarget.valueAsNumber })} /><output>{value.strength.toFixed(2)}</output></label>
+    <TemperatureTargetControl mode={mode} value={value.cool} />
+  </div>
+}
+
+function TemperatureTargetControl({ mode, value }: { mode: ArtworkTheme['mode']; value: { c: number; h: number } }) {
+  let display = formatOklch({ l: 0.7, ...value })
+  return <div className="temperature-target-row">
+    <span>Cool</span>
+    <OklchPicker id={`${mode}-cool`} label={`${mode} cool temperature`} title={`${mode} cool`} value={display} lockLightness onChange={(next) => {
+      let parsed = safeOklch(next)
+      workspaceController.setThemeConfiguration(mode, { cool: { c: parsed.c, h: parsed.h } })
+    }} />
+    <code>{value.h.toFixed(0)}° · {value.c.toFixed(3)}</code>
+  </div>
+}
+
 function codeMirrorHostRef(node: HTMLDivElement | null) {
   if (node) workspaceController.mountCodeMirror(node)
   else workspaceController.unmountCodeMirror()
@@ -312,63 +435,100 @@ function NumericParameterControl({ parameterKey, definition, value }: { paramete
 }
 
 function OklchColorControl({ parameterKey, label, value }: { parameterKey: string; label: string; value: string }) {
+  return <div className="color-control color-space-control">
+    <span>{label}</span>
+    <OklchPicker id={parameterKey} label={label} title="OKLCH" value={value} onChange={(next) => workspaceController.setParameter(parameterKey, next)} />
+  </div>
+}
+
+function OklchPicker({ id, label, title, value, lockLightness = false, lockHue = false, onChange }: { id: string; label: string; title: string; value: string; lockLightness?: boolean; lockHue?: boolean; onChange(value: string): void }) {
   let resolved = safeOklch(value)
   let alpha = resolved.alpha ?? 1
-  let update = (next: { l?: number; c?: number; h?: number; alpha?: number }) => {
-    let current = safeOklch(String(workspaceController.getParameter(parameterKey) ?? value))
-    workspaceController.setParameter(parameterKey, formatOklch({ ...current, ...next }))
-  }
+  let update = (next: { l?: number; c?: number; h?: number; alpha?: number }) => onChange(formatOklch({ ...resolved, ...next, ...(lockLightness ? { l: resolved.l } : {}), ...(lockHue ? { h: resolved.h } : {}) }))
   let updatePlane = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.type === 'pointermove' && event.buttons === 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
     let bounds = event.currentTarget.getBoundingClientRect()
-    update({
-      c: clamp((event.clientX - bounds.left) / bounds.width, 0, 1) * 0.3,
-      l: 1 - clamp((event.clientY - bounds.top) / bounds.height, 0, 1),
-    })
+    update({ c: clamp((event.clientX - bounds.left) / bounds.width, 0, 1) * 0.3, ...(lockLightness ? {} : { l: 1 - clamp((event.clientY - bounds.top) / bounds.height, 0, 1) }) })
   }
   let gamut = isInSrgbGamut(oklch(resolved.l, resolved.c, resolved.h, alpha))
   let gamutPath = oklchGamutPath(resolved.h)
-  return <div className="color-control color-space-control">
-    <span>{label}</span>
-    <details className="color-picker">
-      <summary aria-label={`Open ${label} color picker`}><span className="color-swatch" style={{ background: cssRgb(value) }} /></summary>
-      <div className="color-picker-popover">
-        <div className="color-picker-head"><strong>OKLCH</strong><span className={gamut ? 'gamut-ok' : 'gamut-mapped'}>{gamut ? 'sRGB' : 'Mapped to sRGB'}</span></div>
-        <div
-          aria-label={`${label} lightness and chroma`}
-          className="oklch-plane"
-          style={{ '--picker-hue': resolved.h } as React.CSSProperties}
-          onPointerDown={updatePlane}
-          onPointerMove={updatePlane}
-        >
-          <svg aria-hidden="true" className="oklch-gamut-map" viewBox="0 0 100 100" preserveAspectRatio="none">
-            <defs><pattern id={`gamut-hatch-${parameterKey}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" /></pattern></defs>
-            <path className="oklch-out-of-gamut" d={`${gamutPath} L 100 100 L 100 0 Z`} fill={`url(#gamut-hatch-${parameterKey})`} />
-            <path className="oklch-gamut-edge" d={gamutPath} />
-          </svg>
-          <span className="oklch-plane-cursor" style={{ left: `${Math.min(100, resolved.c / 0.3 * 100)}%`, top: `${(1 - resolved.l) * 100}%`, background: cssRgb(value) }} />
-        </div>
-        <PickerRange label="Hue" short="H" value={resolved.h} minimum={0} maximum={360} step={1} className="hue-range" onChange={(h) => update({ h })} />
-        <PickerRange label="Alpha" short="A" value={alpha * 100} minimum={0} maximum={100} step={1} className="alpha-range" style={{ '--alpha-color': cssRgb(formatOklch({ ...resolved, alpha: 1 })) } as React.CSSProperties} onChange={(alpha) => update({ alpha: alpha / 100 })} />
-        <div className="oklch-channels">
-          <ChannelInput label="L" value={resolved.l * 100} maximum={100} onChange={(l) => update({ l: l / 100 })} />
-          <ChannelInput label="C" value={resolved.c} maximum={0.3} step={0.001} onChange={(c) => update({ c })} />
-          <ChannelInput label="H" value={resolved.h} maximum={360} onChange={(h) => update({ h })} />
-          <ChannelInput label="A" value={alpha * 100} maximum={100} onChange={(alpha) => update({ alpha: alpha / 100 })} />
-        </div>
-        <input className="color-value-input" type="text" aria-label={`${label} color`} value={value} onChange={(event) => workspaceController.setParameter(parameterKey, event.currentTarget.value)} />
-      </div>
-    </details>
+  return <ColorPopover label={`Open ${label} color picker`} swatch={cssRgb(value)} className="theme-color-popover">
+    <div className="color-picker-head"><strong>{title}</strong><span className={gamut ? 'gamut-ok' : 'gamut-mapped'}>{lockLightness ? `L ${Math.round(resolved.l * 100)} locked` : lockHue ? `H ${Math.round(resolved.h)} locked` : gamut ? 'sRGB' : 'Mapped to sRGB'}</span></div>
+    <div aria-label={`${label} lightness and chroma`} className={`oklch-plane ${lockLightness ? 'lightness-locked' : ''}`} style={{ '--picker-hue': resolved.h } as React.CSSProperties} onPointerDown={updatePlane} onPointerMove={updatePlane}>
+      <svg aria-hidden="true" className="oklch-gamut-map" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <defs><pattern id={`gamut-hatch-${id}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" /></pattern></defs>
+        <path className="oklch-out-of-gamut" d={`${gamutPath} L 100 100 L 100 0 Z`} fill={`url(#gamut-hatch-${id})`} />
+        <path className="oklch-gamut-edge" d={gamutPath} />
+      </svg>
+      <span className="oklch-plane-cursor" style={{ left: `${Math.min(100, resolved.c / 0.3 * 100)}%`, top: `${(1 - resolved.l) * 100}%`, background: cssRgb(value) }} />
+    </div>
+    <PickerRange label={`${label} hue`} short="H" value={resolved.h} minimum={0} maximum={360} step={1} className="hue-range" disabled={lockHue} onChange={(h) => update({ h })} />
+    <PickerRange label={`${label} alpha`} short="A" value={alpha * 100} minimum={0} maximum={100} step={1} className="alpha-range" style={{ '--alpha-color': cssRgb(formatOklch({ ...resolved, alpha: 1 })) } as React.CSSProperties} onChange={(nextAlpha) => update({ alpha: nextAlpha / 100 })} />
+    <div className="oklch-channels">
+      <ChannelInput label="L" value={resolved.l * 100} maximum={100} disabled={lockLightness} onChange={(l) => update({ l: l / 100 })} />
+      <ChannelInput label="C" value={resolved.c} maximum={0.3} step={0.001} onChange={(c) => update({ c })} />
+      <ChannelInput label="H" value={resolved.h} maximum={360} disabled={lockHue} onChange={(h) => update({ h })} />
+      <ChannelInput label="A" value={alpha * 100} maximum={100} onChange={(nextAlpha) => update({ alpha: nextAlpha / 100 })} />
+    </div>
+    <input className="color-value-input" type="text" aria-label={`${label} color`} value={value} onChange={(event) => {
+      if (!lockLightness && !lockHue) onChange(event.currentTarget.value)
+      else {
+        let parsed = safeOklch(event.currentTarget.value)
+        update({ l: parsed.l, c: parsed.c, h: parsed.h, alpha: parsed.alpha })
+      }
+    }} />
+  </ColorPopover>
+}
+
+function ColorPopover({ label, swatch, className = '', children }: React.PropsWithChildren<{ label: string; swatch: string; className?: string }>) {
+  let trigger = useRef<HTMLButtonElement | undefined>(undefined)
+  let panel = useRef<HTMLDivElement | undefined>(undefined)
+  let listeners = useRef<AbortController | undefined>(undefined)
+  let position = () => {
+    if (!trigger.current || !panel.current?.matches(':popover-open')) return
+    let anchor = trigger.current.getBoundingClientRect()
+    let popup = panel.current.getBoundingClientRect()
+    let gap = 6
+    let margin = 8
+    let left = Math.min(innerWidth - popup.width - margin, Math.max(margin, anchor.right - popup.width))
+    let below = anchor.bottom + gap
+    let top = below + popup.height <= innerHeight - margin ? below : Math.max(margin, anchor.top - popup.height - gap)
+    panel.current.style.left = `${left}px`
+    panel.current.style.top = `${top}px`
+  }
+  let setPanel = (node: HTMLDivElement | null) => {
+    listeners.current?.abort()
+    panel.current = node ?? undefined
+    if (!node) return
+    let onToggle = () => {
+      listeners.current?.abort()
+      listeners.current = undefined
+      if (!node.matches(':popover-open')) return
+      position()
+      let abort = new AbortController()
+      listeners.current = abort
+      addEventListener('resize', position, { signal: abort.signal })
+      addEventListener('scroll', position, { capture: true, passive: true, signal: abort.signal })
+    }
+    node.addEventListener('toggle', onToggle)
+  }
+  return <div className="color-picker">
+    <button ref={(node) => { trigger.current = node ?? undefined }} type="button" className="color-picker-trigger" aria-label={label} onClick={() => {
+      if (!panel.current) return
+      if (panel.current.matches(':popover-open')) panel.current.hidePopover()
+      else panel.current.showPopover()
+    }}><span className="color-swatch" style={{ background: swatch }} /></button>
+    <div ref={setPanel} popover="auto" className={`color-picker-popover ${className}`}>{children}</div>
   </div>
 }
 
-function PickerRange({ label, short, value, minimum, maximum, step, className, style, onChange }: { label: string; short: string; value: number; minimum: number; maximum: number; step: number; className: string; style?: React.CSSProperties; onChange(value: number): void }) {
-  return <label className="picker-range"><span>{short}</span><input aria-label={label} className={className} style={style} type="range" min={minimum} max={maximum} step={step} value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /><output>{formatPickerNumber(value)}</output></label>
+function PickerRange({ label, short, value, minimum, maximum, step, className, style, disabled = false, onChange }: { label: string; short: string; value: number; minimum: number; maximum: number; step: number; className: string; style?: React.CSSProperties; disabled?: boolean; onChange(value: number): void }) {
+  return <label className="picker-range"><span>{short}</span><input aria-label={label} className={className} style={style} disabled={disabled} type="range" min={minimum} max={maximum} step={step} value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /><output>{formatPickerNumber(value)}</output></label>
 }
 
-function ChannelInput({ label, value, maximum, step = 1, onChange }: { label: string; value: number; maximum: number; step?: number; onChange(value: number): void }) {
-  return <label><span>{label}</span><input aria-label={`OKLCH ${label}`} type="number" min={0} max={maximum} step={step} value={Number(value.toFixed(step < 1 ? 3 : 1))} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /></label>
+function ChannelInput({ label, value, maximum, step = 1, disabled = false, onChange }: { label: string; value: number; maximum: number; step?: number; disabled?: boolean; onChange(value: number): void }) {
+  return <label><span>{label}</span><input aria-label={`OKLCH ${label}`} disabled={disabled} type="number" min={0} max={maximum} step={step} value={Number(value.toFixed(step < 1 ? 3 : 1))} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /></label>
 }
 
 function parameterGroups(definitions: Record<string, StudyParameterDefinition>): Array<[string, Array<[string, StudyParameterDefinition]>]> {
