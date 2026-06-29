@@ -695,6 +695,33 @@ button:hover {
   stroke-linejoin: round;
   stroke-width: 1.5;
 }
+.tint-amount-line {
+  fill: none;
+  stroke: var(--status-danger);
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+.tinting-legend {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font: 9px "SFMono-Regular", Consolas, monospace;
+}
+.tinting-legend span::before {
+  display: inline-block;
+  width: 12px;
+  margin-right: 5px;
+  border-top: 2px solid var(--text-primary);
+  content: "";
+  vertical-align: middle;
+}
+.tinting-legend .amount-key::before {
+  border-color: var(--status-danger);
+  border-top-style: dashed;
+}
 .temperature-graph circle {
   stroke: var(--surface-background);
   stroke-width: 1.5;
@@ -721,6 +748,42 @@ button:hover {
 .temperature-sample-list output {
   color: var(--text-secondary);
   font: 8px "SFMono-Regular", Consolas, monospace;
+}
+.tinting-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--border-subtle);
+}
+.tinting-metrics > div {
+  display: grid;
+  gap: 3px;
+  padding: 7px;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+.tinting-metrics span,
+.tinting-description {
+  color: var(--text-secondary);
+  font-size: 9px;
+}
+.tinting-metrics strong {
+  font: 10px "SFMono-Regular", Consolas, monospace;
+}
+.tinting-description {
+  margin: 0 0 8px;
+}
+.tint-heatmap {
+  display: grid;
+  align-items: center;
+  gap: 2px;
+}
+.tint-heatmap code {
+  color: var(--text-secondary);
+  font-size: 8px;
+}
+.tint-heatmap span {
+  height: 20px;
+  border: 1px solid var(--border-subtle);
 }
 .theme-color-table {
   width: 100%;

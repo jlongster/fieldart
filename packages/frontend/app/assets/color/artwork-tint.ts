@@ -7,7 +7,10 @@ export interface OklchColor {
 }
 
 export interface ArtworkTint {
+  blueYellow: number
   temperature: number
+  chroma: number
+  chromaFactor: number
 }
 
 export interface TemperatureBias {
@@ -15,23 +18,40 @@ export interface TemperatureBias {
   cool: Pick<OklchColor, 'c' | 'h'>
 }
 
+export const artworkChromaReference = 0.15
+export const maximumChromaStrengthBoost = 1
+
 export function analyzeArtworkTint(colors: readonly SampledColor[]): ArtworkTint {
   let blueYellow = 0
+  let chroma = 0
   let total = 0
   for (let sample of colors) {
     let value = rgbToOklab(sample)
     blueYellow += value.b * sample.count
+    chroma += Math.hypot(value.a, value.b) * sample.count
     total += sample.count
   }
-  let average = total ? blueYellow / total : 0
-  if (Math.abs(average) < 0.001) average = 0
+  let averageBlueYellow = total ? blueYellow / total : 0
+  let averageChroma = total ? chroma / total : 0
+  if (Math.abs(averageBlueYellow) < 0.001) averageBlueYellow = 0
   return {
-    temperature: Math.max(-1, Math.min(1, average / 0.15)),
+    blueYellow: averageBlueYellow,
+    temperature: Math.max(-1, Math.min(1, averageBlueYellow / 0.15)),
+    chroma: averageChroma,
+    chromaFactor: Math.max(0, Math.min(1, averageChroma / artworkChromaReference)),
   }
 }
 
-export function biasOklchTemperature(color: OklchColor, temperature: number, bias: TemperatureBias): OklchColor {
-  let amount = Math.min(1, Math.max(0, -temperature) * bias.strength)
+export function tintStrengthMultiplier(tint: ArtworkTint) {
+  return 1 + tint.chromaFactor * maximumChromaStrengthBoost
+}
+
+export function effectiveTintAmount(tint: ArtworkTint, bias: TemperatureBias) {
+  return Math.min(1, Math.max(0, -tint.temperature) * bias.strength * tintStrengthMultiplier(tint))
+}
+
+export function biasOklchTemperature(color: OklchColor, tint: ArtworkTint, bias: TemperatureBias): OklchColor {
+  let amount = effectiveTintAmount(tint, bias)
   if (amount === 0) return { ...color }
   let target = bias.cool
   let sourceRadians = color.h * Math.PI / 180

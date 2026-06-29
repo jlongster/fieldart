@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { defaultThemeConfiguration, deriveArtworkTheme, emptyThemeColorOverrides, semanticColorMappings, semanticThemeVariables } from './artwork-theme.ts'
-import { analyzeArtworkTint, biasOklchTemperature } from './artwork-tint.ts'
+import { analyzeArtworkTint, biasOklchTemperature, effectiveTintAmount, tintStrengthMultiplier } from './artwork-tint.ts'
 
 describe('artwork theme', () => {
   test('cools the static light palette but leaves warm artwork unchanged', () => {
@@ -27,13 +27,33 @@ describe('artwork theme', () => {
     expect(warm.temperature).toBeGreaterThan(0)
     expect(cool.temperature).toBeLessThan(0)
     expect(neutral.temperature).toBe(0)
+    expect(cool.chroma).toBeGreaterThan(neutral.chroma)
+    expect(cool.chromaFactor).toBeGreaterThan(neutral.chromaFactor)
+  })
+
+  test('increases cool tint strength with count-weighted artwork chroma', () => {
+    let lowChroma = { blueYellow: -0.075, temperature: -0.5, chroma: 0, chromaFactor: 0 }
+    let highChroma = { ...lowChroma, chroma: 0.15, chromaFactor: 1 }
+    let bias = { strength: 0.5, cool: { c: 0.03, h: 250 } }
+
+    expect(tintStrengthMultiplier(lowChroma)).toBe(1)
+    expect(tintStrengthMultiplier(highChroma)).toBe(2)
+    expect(effectiveTintAmount(lowChroma, bias)).toBe(0.25)
+    expect(effectiveTintAmount(highChroma, bias)).toBe(0.5)
+    expect(effectiveTintAmount({ ...highChroma, temperature: 0.5 }, bias)).toBe(0)
+
+    let weighted = analyzeArtworkTint([
+      { r: 220, g: 220, b: 220, count: 47 },
+      { r: 70, g: 120, b: 240, count: 1 },
+    ])
+    expect(weighted.chroma).toBeLessThan(highChroma.chroma)
   })
 
   test('preserves lightness while mixing toward the configurable cool anchor', () => {
     let bias = { strength: 0.5, cool: { c: 0.03, h: 250 } }
     let neutral = { l: 82, c: 0, h: 0 }
-    let warm = biasOklchTemperature(neutral, 1, bias)
-    let cool = biasOklchTemperature(neutral, -1, bias)
+    let warm = biasOklchTemperature(neutral, { blueYellow: 0.15, temperature: 1, chroma: 0, chromaFactor: 0 }, bias)
+    let cool = biasOklchTemperature(neutral, { blueYellow: -0.15, temperature: -1, chroma: 0, chromaFactor: 0 }, bias)
     expect(warm.l).toBe(82)
     expect(cool.l).toBe(82)
     expect(warm).toEqual(neutral)

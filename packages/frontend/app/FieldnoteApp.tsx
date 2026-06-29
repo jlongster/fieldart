@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { PatchDiff } from '@pierre/diffs/react'
-import { memo, useRef, useState } from 'react'
+import { Fragment, memo, useRef, useState } from 'react'
 import { Streamdown } from 'streamdown'
 
 import type { NumberParameterDefinition, StudyParameterDefinition, StudyParameters } from './study-definition.ts'
@@ -10,7 +10,7 @@ import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/c
 import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type OpenCodeEvent } from './assets/opencode-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
 import { baseThemeVariables, semanticColorMappings, type ArtworkTheme, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
-import { analyzeArtworkTint } from './assets/color/artwork-tint.ts'
+import { analyzeArtworkTint, artworkChromaReference, effectiveTintAmount, tintStrengthMultiplier } from './assets/color/artwork-tint.ts'
 import './styles.css'
 
 export function FieldnoteApp() {
@@ -50,7 +50,7 @@ export function FieldnoteApp() {
         </aside>
         {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
         {state.showConversation && <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />}
-        {state.showColors && <ColorsPanel mode={state.themeMode} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
+        {state.showColors && <ColorsPanel mode={state.themeMode} temperature={state.themeTemperature} chroma={state.themeChroma} chromaFactor={state.themeChromaFactor} tintAmount={state.themeTintAmount} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
       </div>
       {state.showDebug && <DebugPanel />}
     </main>
@@ -254,7 +254,7 @@ function CodePanel({ codeStatus }: { codeStatus: string }) {
   </section>
 }
 
-function ColorsPanel({ mode, overrides, configuration }: { mode: ArtworkTheme['mode']; overrides: ThemeColorOverrides; configuration: ThemeConfiguration }) {
+function ColorsPanel({ mode, temperature, chroma, chromaFactor, tintAmount, overrides, configuration }: { mode: ArtworkTheme['mode']; temperature: number; chroma: number; chromaFactor: number; tintAmount: number; overrides: ThemeColorOverrides; configuration: ThemeConfiguration }) {
   let [selectedTool, setSelectedTool] = useState<'color' | 'tinting'>('color')
   let [selectedMode, setSelectedMode] = useState<ArtworkTheme['mode']>(mode)
   let [tintSample, setTintSample] = useState('oklch(70% 0.100 0)')
@@ -296,19 +296,19 @@ function ColorsPanel({ mode, overrides, configuration }: { mode: ArtworkTheme['m
         <h2>Temperature bias</h2>
         <TemperatureModeControl mode={selectedMode} value={configuration[selectedMode]} />
       </section>
-      </> : <TintingDevtool value={tintSample} onChange={setTintSample} />}
+      </> : <TintingDevtool value={tintSample} onChange={setTintSample} mode={mode} temperature={temperature} chroma={chroma} chromaFactor={chromaFactor} tintAmount={tintAmount} bias={configuration[mode]} />}
     </div>
   </section>
 }
 
-function TintingDevtool({ value, onChange }: { value: string; onChange(value: string): void }) {
+function TintingDevtool({ value, onChange, mode, temperature, chroma, chromaFactor, tintAmount, bias }: { value: string; onChange(value: string): void; mode: ArtworkTheme['mode']; temperature: number; chroma: number; chromaFactor: number; tintAmount: number; bias: ThemeConfiguration['light'] }) {
   let resolved = safeOklch(value)
   let samples = Array.from({ length: 20 }, (_, index) => {
     let hue = index * 360 / 19
     let sample = formatOklch({ l: resolved.l, c: resolved.c, h: hue })
     let rgb = color(sample)
-    let temperature = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }]).temperature
-    return { hue, sample, temperature }
+    let tint = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }])
+    return { hue, sample, tint, amount: effectiveTintAmount(tint, bias) }
   })
   let width = 400
   let height = 210
@@ -317,8 +317,26 @@ function TintingDevtool({ value, onChange }: { value: string; onChange(value: st
   let plotHeight = height - inset.top - inset.bottom
   let x = (index: number) => inset.left + index / (samples.length - 1) * plotWidth
   let y = (temperature: number) => inset.top + (1 - (temperature + 1) / 2) * plotHeight
-  let line = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.temperature).toFixed(2)}`).join(' ')
+  let temperatureLine = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.tint.temperature).toFixed(2)}`).join(' ')
+  let amountLine = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.amount * 2 - 1).toFixed(2)}`).join(' ')
+  let chromaSteps = [0.02, 0.06, 0.1, 0.14, 0.18]
+  let heatmap = chromaSteps.flatMap((sampleChroma, row) => Array.from({ length: 24 }, (_, column) => {
+    let hue = column * 360 / 24
+    let sample = formatOklch({ l: resolved.l, c: sampleChroma, h: hue })
+    let rgb = color(sample)
+    let tint = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }])
+    return { row, column, hue, sampleChroma, sample, amount: effectiveTintAmount(tint, bias) }
+  }))
   return <div className="tinting-devtool">
+    <section className="colors-devtool-section">
+      <h2>Current artwork</h2>
+      <div className="tinting-metrics">
+        <div><span>Mode</span><strong>{mode}</strong></div><div><span>Temperature</span><strong>{temperature.toFixed(3)}</strong></div>
+        <div><span>Mean chroma</span><strong>{chroma.toFixed(3)}</strong></div><div><span>Chroma factor</span><strong>{chromaFactor.toFixed(3)}</strong></div>
+        <div><span>Strength</span><strong>{bias.strength.toFixed(2)}</strong></div><div><span>Multiplier</span><strong>{tintStrengthMultiplier({ blueYellow: 0, temperature, chroma, chromaFactor }).toFixed(2)}x</strong></div>
+        <div><span>Final tint</span><strong>{tintAmount.toFixed(3)}</strong></div><div><span>Chroma max</span><strong>{artworkChromaReference.toFixed(2)}</strong></div>
+      </div>
+    </section>
     <section className="colors-devtool-section">
       <h2>Sample color</h2>
       <div className="tinting-sample-control">
@@ -327,20 +345,30 @@ function TintingDevtool({ value, onChange }: { value: string; onChange(value: st
       </div>
     </section>
     <section className="colors-devtool-section">
-      <h2>Temperature across hue</h2>
+      <h2>Response across hue</h2>
+      <div className="tinting-legend"><span className="temperature-key">Temperature</span><span className="amount-key">Final tint</span></div>
       <svg className="temperature-graph" role="img" aria-label="Temperature across twenty hue samples" viewBox={`0 0 ${width} ${height}`}>
         <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(1)} y2={y(1)} />
         <line className="temperature-axis temperature-zero" x1={inset.left} x2={width - inset.right} y1={y(0)} y2={y(0)} />
         <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(-1)} y2={y(-1)} />
         <text x="3" y={y(1) + 3}>+1</text><text x="9" y={y(0) + 3}>0</text><text x="3" y={y(-1) + 3}>-1</text>
-        <path className="temperature-line" d={line} />
+        <text x={width - 2} y={y(1) + 3} textAnchor="end">1</text><text x={width - 2} y={y(0) + 3} textAnchor="end">.5</text><text x={width - 2} y={y(-1) + 3} textAnchor="end">0</text>
+        <path className="temperature-line" d={temperatureLine} />
+        <path className="tint-amount-line" d={amountLine} />
         {samples.map((sample, index) => <g key={sample.hue}>
-          <circle cx={x(index)} cy={y(sample.temperature)} r="4" fill={sample.sample} />
-          <title>{`${sample.hue}°: ${sample.temperature.toFixed(3)}`}</title>
+          <circle cx={x(index)} cy={y(sample.tint.temperature)} r="4" fill={sample.sample} />
+          <title>{`${sample.hue}° · temperature ${sample.tint.temperature.toFixed(3)} · chroma ${sample.tint.chroma.toFixed(3)} · multiplier ${tintStrengthMultiplier(sample.tint).toFixed(2)}x · tint ${sample.amount.toFixed(3)}`}</title>
         </g>)}
         {[0, 90, 180, 270, 360].map((hue) => <text key={hue} className="temperature-hue-label" x={inset.left + hue / 360 * plotWidth} y={height - 7} textAnchor={hue === 0 ? 'start' : hue === 360 ? 'end' : 'middle'}>{hue}°</text>)}
       </svg>
-      <div className="temperature-sample-list">{samples.map((sample) => <div key={sample.hue}><span style={{ background: sample.sample }} /><code>{sample.hue.toFixed(0)}°</code><output>{sample.temperature.toFixed(3)}</output></div>)}</div>
+      <div className="temperature-sample-list">{samples.map((sample) => <div key={sample.hue}><span style={{ background: sample.sample }} /><code>{sample.hue.toFixed(0)}°</code><output>T {sample.tint.temperature.toFixed(2)} · C {sample.tint.chroma.toFixed(2)} · {sample.amount.toFixed(2)}</output></div>)}</div>
+    </section>
+    <section className="colors-devtool-section">
+      <h2>Tint by hue and chroma</h2>
+      <p className="tinting-description">Opacity shows final tint amount at {bias.strength.toFixed(2)} strength. Rows increase in chroma.</p>
+      <div className="tint-heatmap" style={{ gridTemplateColumns: `34px repeat(24, 1fr)` }}>
+        {chromaSteps.map((step, row) => <Fragment key={step}><code>C {step.toFixed(2)}</code>{heatmap.filter((cell) => cell.row === row).map((cell) => <span key={`${cell.row}-${cell.column}`} style={{ background: `color-mix(in oklch, ${bias.cool.c === 0 ? 'transparent' : `oklch(70% ${bias.cool.c} ${bias.cool.h})`} ${cell.amount * 100}%, var(--surface-offset))` }} title={`${cell.hue.toFixed(0)}° · C ${cell.sampleChroma.toFixed(2)} · tint ${cell.amount.toFixed(3)}`} />)}</Fragment>)}
+      </div>
     </section>
   </div>
 }

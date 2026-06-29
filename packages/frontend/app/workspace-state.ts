@@ -19,6 +19,9 @@ export interface WorkspaceState {
   conversationResetting: boolean
   themeMode: 'light' | 'dark'
   themeTemperature: number
+  themeChroma: number
+  themeChromaFactor: number
+  themeTintAmount: number
   themeBaseVariables: Record<string, string>
   themeVariables: Record<string, string>
   themeConfiguration: ThemeConfiguration
@@ -65,6 +68,9 @@ export const workspaceAtom = atom<WorkspaceState>({
   conversationResetting: false,
   themeMode: 'light',
   themeTemperature: 0,
+  themeChroma: 0,
+  themeChromaFactor: 0,
+  themeTintAmount: 0,
   themeBaseVariables: {},
   themeVariables: {},
   themeConfiguration: structuredClone(defaultThemeConfiguration),

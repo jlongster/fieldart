@@ -1,4 +1,4 @@
-import { analyzeArtworkTint, biasOklchTemperature, type OklchColor, type TemperatureBias } from './artwork-tint.ts'
+import { analyzeArtworkTint, biasOklchTemperature, effectiveTintAmount, type OklchColor, type TemperatureBias } from './artwork-tint.ts'
 
 export interface SampledColor {
   r: number
@@ -10,6 +10,9 @@ export interface SampledColor {
 export interface ArtworkTheme {
   mode: "light" | "dark"
   temperature: number
+  chroma: number
+  chromaFactor: number
+  tintAmount: number
   baseVariables: Record<string, string>
   variables: Record<string, string>
 }
@@ -93,14 +96,17 @@ export function deriveArtworkTheme(
   let total = samples.reduce((sum, sample) => sum + sample.count, 0)
   let luminance = samples.reduce((sum, sample) => sum + relativeLuminance(sample) * sample.count, 0) / total
   let mode: ArtworkTheme["mode"] = luminance < 0.1 ? "dark" : "light"
-  let temperature = analyzeArtworkTint(samples).temperature
+  let tint = analyzeArtworkTint(samples)
   let palette = mode === "dark" ? darkPalette() : lightPalette()
   let base = Object.fromEntries(Object.entries(palette).map(([name, color]) => [name, { ...color, ...overrides[mode][name] }]))
   return {
     mode,
-    temperature,
+    temperature: tint.temperature,
+    chroma: tint.chroma,
+    chromaFactor: tint.chromaFactor,
+    tintAmount: effectiveTintAmount(tint, configuration[mode]),
     baseVariables: serializePalette(base),
-    variables: { ...serializePalette(applyTemperature(base, temperature, configuration[mode])), ...semanticThemeVariables(mode) },
+    variables: { ...serializePalette(applyTemperature(base, tint, configuration[mode])), ...semanticThemeVariables(mode) },
   }
 }
 
@@ -180,8 +186,8 @@ function darkPalette(): Record<string, OklchColor> {
   }
 }
 
-function applyTemperature(palette: Record<string, OklchColor>, temperature: number, bias: TemperatureBias) {
-  return Object.fromEntries(Object.entries(palette).map(([name, color]) => [name, biasOklchTemperature(color, temperature, bias)]))
+function applyTemperature(palette: Record<string, OklchColor>, tint: ReturnType<typeof analyzeArtworkTint>, bias: TemperatureBias) {
+  return Object.fromEntries(Object.entries(palette).map(([name, color]) => [name, biasOklchTemperature(color, tint, bias)]))
 }
 
 function serializePalette(palette: Record<string, OklchColor>): Record<string, string> {

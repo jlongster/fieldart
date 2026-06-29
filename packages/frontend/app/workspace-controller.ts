@@ -700,7 +700,15 @@ class WorkspaceController {
     let theme = deriveArtworkTheme(this.themeColors, state.themeConfiguration, state.themeColorOverrides)
     document.documentElement.dataset.theme = theme.mode
     for (let [name, value] of Object.entries(theme.variables)) document.documentElement.style.setProperty(name, value)
-    updateWorkspace({ themeMode: theme.mode, themeTemperature: theme.temperature, themeBaseVariables: theme.baseVariables, themeVariables: theme.variables })
+    updateWorkspace({
+      themeMode: theme.mode,
+      themeTemperature: theme.temperature,
+      themeChroma: theme.chroma,
+      themeChromaFactor: theme.chromaFactor,
+      themeTintAmount: theme.tintAmount,
+      themeBaseVariables: theme.baseVariables,
+      themeVariables: theme.variables,
+    })
   }
 
   private disposeWorker(error: Error) {
