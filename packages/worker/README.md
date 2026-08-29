@@ -23,7 +23,7 @@ A single Cloudflare Worker that serves the built frontend as static assets and r
 
 Set in `wrangler.jsonc` vars or the Cloudflare dashboard:
 
-- `AI_MODEL` — Workers AI model. Must support tool calling. Defaults to `@cf/meta/llama-3.3-70b-instruct-fp8-fast`.
+- `AI_MODEL` — Workers AI model. Must support tool calling via the Responses API request format. Defaults to `@cf/openai/gpt-oss-120b`.
 - `AI_GATEWAY` — optional AI Gateway id. When set, Workers AI calls are routed through the gateway for caching, rate limiting, and analytics.
 
 No secrets are required. Sessions are anonymous.

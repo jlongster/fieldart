@@ -12,8 +12,8 @@ interface ToolCall {
 }
 
 interface ModelResult {
-  response?: string
-  tool_calls?: unknown
+  text: string
+  toolCalls: ToolCall[]
 }
 
 interface PendingFile {
@@ -125,16 +125,15 @@ export class ArtworkSession {
       if (this.aborted) return
       let result = await this.runModel(messages)
       if (this.aborted) return
-      let calls = normalizeToolCalls(result.tool_calls)
+      let calls = result.toolCalls
       if (calls.length === 0) {
-        let answer = result.response ?? ""
-        this.emit("conversation.text", { sessionID, assistantMessageID, textID: newID("txt"), text: answer })
-        this.pushHistory(messages, { role: "assistant", content: answer })
+        this.emit("conversation.text", { sessionID, assistantMessageID, textID: newID("txt"), text: result.text })
+        this.pushHistory(messages, { role: "assistant", content: result.text })
         return
       }
       this.pushHistory(messages, {
         role: "assistant",
-        content: result.response ?? "",
+        content: result.text,
         tool_calls: calls.map((call) => ({
           id: call.id,
           type: "function",
@@ -186,7 +185,19 @@ export class ArtworkSession {
       options,
     )
     if (!isRecord(result)) throw new Error("The model returned an invalid response")
-    return result as ModelResult
+    // OpenAI chat.completion shape (gpt-oss models).
+    if (Array.isArray(result.choices) && isRecord(result.choices[0]) && isRecord(result.choices[0].message)) {
+      let message = result.choices[0].message
+      return {
+        text: typeof message.content === "string" ? message.content : "",
+        toolCalls: normalizeToolCalls(message.tool_calls),
+      }
+    }
+    // Simplified Workers AI shape (llama and similar models).
+    return {
+      text: typeof result.response === "string" ? result.response : "",
+      toolCalls: normalizeToolCalls(result.tool_calls),
+    }
   }
 
   /** Ask a connected browser to apply a file operation to artwork.ts. */
@@ -221,7 +232,8 @@ export class ArtworkSession {
   private loadHistory(): Record<string, unknown>[] {
     let messages: Record<string, unknown>[] = []
     for (let row of this.state.storage.sql.exec("SELECT message FROM history ORDER BY seq")) {
-      messages.push(JSON.parse(String(row.message)))
+      let normalized = normalizeHistoryMessage(JSON.parse(String(row.message)) as Record<string, unknown>)
+      if (normalized) messages.push(normalized)
     }
     return messages
   }
@@ -230,6 +242,22 @@ export class ArtworkSession {
     messages.push(message)
     this.state.storage.sql.exec("INSERT INTO history (message) VALUES (?)", JSON.stringify(message))
   }
+}
+
+/**
+ * Sessions may contain history rows written by earlier request formats.
+ * Keep chat-completions rows, flatten Responses-format message items to plain
+ * chat messages, and drop anything else (reasoning, function call items).
+ */
+function normalizeHistoryMessage(message: Record<string, unknown>): Record<string, unknown> | undefined {
+  if (typeof message.role === "string" && (typeof message.content === "string" || Array.isArray(message.tool_calls))) return message
+  if (message.type === "message" && typeof message.role === "string" && Array.isArray(message.content)) {
+    let text = message.content
+      .flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : []))
+      .join("\n")
+    return { role: message.role, content: text }
+  }
+  return undefined
 }
 
 /** Accept tool calls in either the OpenAI shape or the legacy Workers AI shape. */

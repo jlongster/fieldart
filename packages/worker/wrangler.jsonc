@@ -17,8 +17,9 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ArtworkSession"] }],
   "vars": {
-    // Workers AI model used for the artwork agent. Must support tool calling.
-    "AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
+    // Workers AI model used for the artwork agent. Must support tool calling
+    // through the Responses API request format.
+    "AI_MODEL": "@cf/openai/gpt-oss-120b"
     // Optional: route Workers AI calls through an AI Gateway by setting AI_GATEWAY
     // to the gateway id, either here or in the Cloudflare dashboard.
     // "AI_GATEWAY": "fieldart"
