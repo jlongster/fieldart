@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up FieldArt SQLite databases
+
+[Service]
+Type=oneshot
+User=fieldart
+Group=fieldart
+WorkingDirectory=/opt/fieldart
+EnvironmentFile=/etc/fieldart.env
+ExecStart=/home/fieldart/.bun/bin/bun run --cwd packages/backend backup
