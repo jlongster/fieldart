@@ -16,6 +16,25 @@ describe('conversation events', () => {
     ])
   })
 
+  test('streams text deltas and finalizes them with the full text', () => {
+    let events = [
+      { id: 'evt_1', type: 'conversation.assistant', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1' } },
+      { id: 'evt_2', type: 'conversation.text.delta', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1', textID: 'text_1', delta: 'Hel' } },
+      { id: 'evt_3', type: 'conversation.text.delta', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1', textID: 'text_1', delta: 'lo' } },
+    ]
+    expect(conversationFromEvents(events)[0]?.content).toEqual([{ id: 'text:text_1', type: 'text', text: 'Hello', streaming: true }])
+    let finalized = [...events, { id: 'evt_4', type: 'conversation.text', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1', textID: 'text_1', text: 'Hello world' } }]
+    expect(conversationFromEvents(finalized)[0]?.content).toEqual([{ id: 'text:text_1', type: 'text', text: 'Hello world', streaming: false }])
+  })
+
+  test('labels set_parameters tool calls with the changed keys', () => {
+    let events = [
+      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'set_parameters', input: { type: 'set_parameters', changes: { barCount: 9, foreground: 'red' } } } },
+      { id: 'evt_2', type: 'conversation.tool.success', properties: { assistantMessageID: 'msg_1', callID: 'call_1', content: 'Parameters updated' } },
+    ]
+    expect(conversationFromEvents(events)[0]?.content[0]).toMatchObject({ type: 'tool', name: 'set_parameters', status: 'completed', text: 'Parameters updated' })
+  })
+
   test('projects tool lifecycle into readable states without raw JSON', () => {
     let events = [
       { id: 'evt_1', type: 'conversation.assistant', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant' } },

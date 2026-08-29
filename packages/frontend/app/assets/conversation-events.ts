@@ -47,6 +47,9 @@ export function conversationFromEvents(events: ConversationEvent[]): Conversatio
       message = { id: assistantMessageID, type: 'assistant', content: [] }
       messages.push(message)
     }
+    if (event.type === 'conversation.text.delta' && typeof value.textID === 'string' && typeof value.delta === 'string') {
+      appendPart(message, value.textID, 'text', value.delta)
+    }
     if (event.type === 'conversation.text' && typeof value.textID === 'string' && typeof value.text === 'string') {
       upsertPart(message, { id: partID('text', value.textID), type: 'text', text: value.text, streaming: false })
     }
@@ -75,6 +78,13 @@ function upsertPart(message: ConversationMessage, part: ConversationPart) {
   else message.content[index] = part
 }
 
+function appendPart(message: ConversationMessage, id: string, type: 'text' | 'reasoning', text: string) {
+  let idForPart = partID(type, id)
+  let part = message.content.find((item) => item.id === idForPart)
+  if (part && part.type === type) part.text += text
+  else message.content.push({ id: idForPart, type, text, streaming: true })
+}
+
 function updateTool(message: ConversationMessage, id: string, status: 'running' | 'completed' | 'error', text: string, edit?: { path: string; patch: string; additions?: number; deletions?: number }, warning?: string) {
   let idForPart = partID('tool', id)
   let current = message.content.find((part) => part.id === idForPart)
@@ -88,6 +98,7 @@ function partID(type: ConversationPart['type'], id: string) {
 
 function toolCallText(name: string, input: unknown) {
   if (!isRecord(input)) return `Running ${name}`
+  if (name === 'set_parameters' && isRecord(input.changes)) return `Setting ${Object.keys(input.changes).join(', ')}`
   if (typeof input.path === 'string') return `${name === 'read' ? 'Reading' : name === 'write' ? 'Writing' : 'Editing'} ${input.path}`
   return `Running ${name}`
 }

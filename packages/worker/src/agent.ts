@@ -1,0 +1,93 @@
+import type { ModelResult, ToolCall } from "./model"
+import { parseToolCall, toolFailureText, toolResultText, type ToolOutcome, type ToolRequest } from "./tools"
+
+export type Message = Record<string, unknown>
+
+/**
+ * Everything the agent loop needs from its host. The loop itself is pure: it
+ * owns conversation mechanics and event semantics but performs no I/O of its
+ * own, so it runs identically inside the Durable Object, unit tests, and the
+ * eval harness.
+ */
+export interface AgentDeps {
+  callModel(messages: Message[], onDelta: (delta: string) => void): Promise<ModelResult>
+  executeTool(request: ToolRequest): Promise<ToolOutcome>
+  emit(type: string, properties: Record<string, unknown>): void
+  /** Persist a history message durably. The loop also appends it to `messages`. */
+  persist(message: Message): void
+  isAborted(): boolean
+}
+
+export const maxSteps = 24
+
+/**
+ * Run one prompt to completion: alternate model calls and tool executions
+ * until the model answers without tool calls. The caller has already appended
+ * (and persisted) the anchor and user messages.
+ */
+export async function runAgent(deps: AgentDeps, sessionID: string, messages: Message[]): Promise<void> {
+  let push = (message: Message) => {
+    messages.push(message)
+    deps.persist(message)
+  }
+  let assistantMessageID = newID("msg")
+  deps.emit("conversation.assistant", { sessionID, assistantMessageID })
+  for (let step = 0; step < maxSteps; step++) {
+    if (deps.isAborted()) return
+    let textID = newID("txt")
+    let result = await deps.callModel(messages, (delta) => {
+      deps.emit("conversation.text.delta", { sessionID, assistantMessageID, textID, delta })
+    })
+    if (deps.isAborted()) return
+    if (result.text.length > 0) {
+      deps.emit("conversation.text", { sessionID, assistantMessageID, textID, text: result.text })
+    }
+    if (result.toolCalls.length === 0) {
+      push({ role: "assistant", content: result.text })
+      return
+    }
+    push({
+      role: "assistant",
+      content: result.text,
+      tool_calls: result.toolCalls.map((call) => ({
+        id: call.id,
+        type: "function",
+        function: { name: call.name, arguments: typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {}) },
+      })),
+    })
+    for (let call of result.toolCalls) {
+      if (deps.isAborted()) return
+      await runTool(deps, sessionID, assistantMessageID, push, call)
+    }
+  }
+  throw new Error(`The model did not finish within ${maxSteps} steps`)
+}
+
+async function runTool(deps: AgentDeps, sessionID: string, assistantMessageID: string, push: (message: Message) => void, call: ToolCall) {
+  let callID = call.id
+  let toolMessage = (content: string) => ({ role: "tool", tool_call_id: call.id, name: call.name, content })
+  let request: ToolRequest
+  try {
+    request = parseToolCall(call.name, call.arguments)
+  } catch (error) {
+    let message = error instanceof Error ? error.message : "Invalid tool call"
+    deps.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: call.name, error: message })
+    push(toolMessage(`Error: ${message}`))
+    return
+  }
+  deps.emit("conversation.tool.called", { sessionID, assistantMessageID, callID, tool: request.type, input: request })
+  let outcome = await deps.executeTool(request)
+  if (outcome.ok && outcome.result) {
+    let content = toolResultText(request, outcome.result)
+    deps.emit("conversation.tool.success", { sessionID, assistantMessageID, callID, content, structured: outcome.result })
+    push(toolMessage(content))
+    return
+  }
+  let error = outcome.error ?? "Artwork tool failed"
+  deps.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: request.type, error })
+  push(toolMessage(toolFailureText(error, outcome.source)))
+}
+
+function newID(prefix: string) {
+  return `${prefix}_${crypto.randomUUID().replaceAll("-", "")}`
+}

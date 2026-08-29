@@ -16,8 +16,7 @@ import { SerialQueue } from './assets/serial-queue.ts'
 import { appendConversationEvent, parseConversationEvent } from './assets/conversation-events.ts'
 import { decodeSource, encodeSource, isCompressedSource } from './assets/source-codec.ts'
 import { getScreenPixelRatio, observeScreenPixelRatio, resolveScreenResolution } from './assets/screen-resolution.ts'
-import { isColor } from './generative/color.ts'
-import type { StudyParameterDefinition, StudyParameters } from './study-definition.ts'
+import { coercePromptParameter, validatePromptParameter, type StudyParameterDefinition, type StudyParameters } from './study-definition.ts'
 import { updateWorkspace, workspaceAtom, workspaceStore } from './workspace-state.ts'
 
 const slowRenderMs = 2_000
@@ -61,6 +60,14 @@ class WorkspaceController {
   private conversationScrollObserver?: ResizeObserver
   private conversationPinned = true
   private readonly artworkToolQueue = new SerialQueue()
+  /**
+   * True when the model's knowledge of artwork.ts may be stale: any source
+   * change outside the AI tool path. Starts true so restored sessions
+   * re-anchor on their first prompt.
+   */
+  private sourceDirty = true
+  /** True when parameter values changed since the model last saw them. */
+  private parametersDirty = false
   private readonly onPopState = () => { this.loadLocation() }
   private readonly onConversationScroll = () => {
     if (this.conversationList) this.conversationPinned = isConversationNearBottom(this.conversationList)
@@ -252,7 +259,8 @@ class WorkspaceController {
     updateWorkspace((state) => ({ ...state, showDebug: !state.showDebug }))
   }
 
-  async replaceSource(source: string, name?: string, updateUrl = true) {
+  async replaceSource(source: string, name?: string, updateUrl = true, markDirty = true) {
+    if (markDirty) this.sourceDirty = true
     clearTimeout(this.parameterTimer)
     this.parameterTimer = undefined
     let generation = ++this.generation
@@ -299,6 +307,7 @@ class WorkspaceController {
   }
 
   async setParameters(parameters: StudyParameters) {
+    this.parametersDirty = true
     if (this.viewport) this.viewport.dataset.ready = 'false'
     updateWorkspace({ parameters, renderNotice: 'Rendering changes…', renderFailed: false, renderProcessing: true })
     this.queuedParameters = parameters
@@ -306,13 +315,18 @@ class WorkspaceController {
     if (!this.parameterRenderActive) this.drainParameterRenders()
   }
 
-  private async applyPromptParameters(changes: Record<string, string | number | boolean>) {
-    if (Object.keys(changes).length === 0) return true
+  /** Apply a model-requested parameter change. Throws with a message on failure. */
+  private async applyModelParameters(changes: Record<string, string | number | boolean>) {
     let state = workspaceStore.get(workspaceAtom)
     let definitions = state.definition?.parameters ?? {}
     let previous = state.parameters
-    for (let [key, value] of Object.entries(changes)) validatePromptParameter(key, value, definitions[key])
-    let parameters = { ...previous, ...changes }
+    let coerced: StudyParameters = {}
+    for (let [key, value] of Object.entries(changes)) {
+      let next = coercePromptParameter(value, definitions[key])
+      validatePromptParameter(key, next, definitions[key])
+      coerced[key] = next
+    }
+    let parameters = { ...previous, ...coerced }
     if (this.viewport) this.viewport.dataset.ready = 'false'
     updateWorkspace({ renderNotice: 'Applying parameter changes…', renderFailed: false, renderProcessing: true })
     try {
@@ -320,12 +334,13 @@ class WorkspaceController {
       if (result.type !== 'rendered') throw new Error('Parameter changes were not rendered')
       updateWorkspace({ parameters, renderNotice: '', renderFailed: false, renderProcessing: false })
       if (this.viewport) this.viewport.dataset.ready = 'true'
-      return true
+      this.parametersDirty = false
+      return { message: 'Parameters updated', parameters: { ...parameters } }
     } catch (error) {
       await this.request({ type: 'parameters', parameters: previous }, 'parameters').catch(() => {})
-      let message = error instanceof Error ? error.message : 'Parameter changes failed'
-      updateWorkspace({ parameters: previous, renderNotice: message, renderFailed: true, renderProcessing: false })
-      return false
+      updateWorkspace({ parameters: previous, renderNotice: '', renderFailed: false, renderProcessing: false })
+      if (this.viewport) this.viewport.dataset.ready = 'true'
+      throw error instanceof Error ? error : new Error('Parameter changes failed')
     }
   }
 
@@ -413,9 +428,13 @@ class WorkspaceController {
         return
       }
       updateWorkspace({ renderNotice: 'Generating artwork…', renderFailed: false, renderProcessing: true })
+      let currentState = workspaceStore.get(workspaceAtom)
       let result = await requestArtworkEdit({
         instruction,
-        source: previousSource,
+        source: currentState.source,
+        parameters: currentState.parameters,
+        sourceEdited: this.sourceDirty,
+        parametersEdited: this.parametersDirty,
         sessionID,
         signal: abort.signal,
       })
@@ -431,6 +450,8 @@ class WorkspaceController {
         url: location.href,
       })
       this.promptPreviousSource = undefined
+      this.sourceDirty = false
+      this.parametersDirty = false
       updateArtworkSessionSource(source)
       updateWorkspace({ renderNotice: '', renderFailed: false, renderProcessing: false })
     } catch (error) {
@@ -528,7 +549,14 @@ class WorkspaceController {
             },
             (error) => {
               console.error('[Fieldnote tools] File operation failed', { id, request, error })
-              socket.send(JSON.stringify({ type: 'fieldart.file.response', id, ok: false, error: error instanceof Error ? error.message : 'Artwork tool failed' }))
+              socket.send(JSON.stringify({
+                type: 'fieldart.file.response',
+                id,
+                ok: false,
+                error: error instanceof Error ? error.message : 'Artwork tool failed',
+                // Failures carry the current source so the model can recover without a read tool.
+                source: workspaceStore.get(workspaceAtom).source,
+              }))
             },
           )
           return
@@ -556,17 +584,27 @@ class WorkspaceController {
     let current = state.source
     let previousDefinitions = state.definition?.parameters ?? {}
     let operation = parseArtworkFileRequest(request)
+    if (operation.type === 'set_parameters') return this.applyModelParameters(operation.changes)
     let result = applyArtworkFileRequest(current, operation)
     if ('content' in result) return result
     let source = result.source
-    let applied = await this.replaceSource(source, undefined, false)
-    if (applied) await this.adoptChangedParameterDefaults(previousDefinitions)
-    let validationError = applied ? undefined : workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '')
+    let applied = await this.replaceSource(source, undefined, false, false)
+    if (!applied) {
+      // Validate-then-commit: the render worker kept the previous artwork
+      // running, so reverting is just restoring the visible source state.
+      let error = workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '') || 'artwork.ts failed validation'
+      updateWorkspace({ source: current, status: 'URL source preview · Not saved', renderNotice: '', renderFailed: false, renderProcessing: false })
+      this.codeInspector?.setSource(current)
+      if (this.viewport) this.viewport.dataset.ready = 'true'
+      throw new Error(`artwork.ts failed validation: ${error}`)
+    }
+    await this.adoptChangedParameterDefaults(previousDefinitions)
     this.commitSourceUrl(source, workspaceStore.get(workspaceAtom).name)
     updateArtworkSessionSource(source)
+    this.sourceDirty = false
     return operation.type === 'edit'
-      ? { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', current, source), validationError }
-      : { message: 'Wrote artwork.ts successfully', validationError }
+      ? { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', current, source) }
+      : { message: 'Wrote artwork.ts successfully' }
   }
 
   /**
@@ -791,26 +829,6 @@ function labelFor(kind: PendingRequest['kind']) {
   if (kind === 'export') return 'PNG export'
   if (kind === 'capture') return 'Preview capture'
   return 'Preview resize'
-}
-
-function validatePromptParameter(key: string, value: string | number | boolean, definition: StudyParameterDefinition | undefined) {
-  if (!definition) throw new Error(`Unknown artwork parameter: ${key}`)
-  if (definition.type === 'boolean') {
-    if (typeof value !== 'boolean') throw new Error(`Parameter ${key} must be a boolean`)
-    return
-  }
-  if (definition.type === 'string' || definition.type === 'color') {
-    if (typeof value !== 'string') throw new Error(`Parameter ${key} must be a string`)
-    if (definition.type === 'color' && !isColor(value)) throw new Error(`Parameter ${key} must be a valid color`)
-    if (definition.pattern && !new RegExp(definition.pattern).test(value)) throw new Error(`Parameter ${key} has an invalid format`)
-    return
-  }
-  if (!('minimum' in definition) || !('maximum' in definition)) throw new Error(`Parameter ${key} is not numeric`)
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Parameter ${key} must be a finite number`)
-  if (definition.type === 'integer' && !Number.isInteger(value)) throw new Error(`Parameter ${key} must be an integer`)
-  if (value < definition.minimum || value > definition.maximum) {
-    throw new Error(`Parameter ${key} must be from ${definition.minimum} through ${definition.maximum}`)
-  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

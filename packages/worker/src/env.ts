@@ -8,4 +8,6 @@ export interface Env {
   SESSION: DurableObjectNamespace
   AI_MODEL: string
   AI_GATEWAY?: string
+  /** Set to "true" in .dev.vars to expose /api/eval/model for the eval harness. */
+  EVAL?: string
 }

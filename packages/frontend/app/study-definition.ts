@@ -49,6 +49,42 @@ export interface StudyDefinition<Parameters extends StudyParameters = StudyParam
   parse(value: unknown): Parameters
 }
 
+/** Models often send numbers and booleans as strings; coerce them by definition type. */
+export function coercePromptParameter(value: string | number | boolean, definition: StudyParameterDefinition | undefined): string | number | boolean {
+  if (!definition || typeof value !== 'string') return value
+  if (definition.type === 'boolean') {
+    if (value === 'true') return true
+    if (value === 'false') return false
+    return value
+  }
+  if (definition.type === 'number' || definition.type === 'integer') {
+    let parsed = Number(value)
+    return Number.isFinite(parsed) && value.trim() !== '' ? parsed : value
+  }
+  return value
+}
+
+/** Validate one model-supplied parameter value against its definition. Throws with a model-facing message. */
+export function validatePromptParameter(key: string, value: string | number | boolean, definition: StudyParameterDefinition | undefined) {
+  if (!definition) throw new Error(`Unknown artwork parameter: ${key}`)
+  if (definition.type === 'boolean') {
+    if (typeof value !== 'boolean') throw new Error(`Parameter ${key} must be a boolean`)
+    return
+  }
+  if (definition.type === 'string' || definition.type === 'color') {
+    if (typeof value !== 'string') throw new Error(`Parameter ${key} must be a string`)
+    if (definition.type === 'color' && !isColor(value)) throw new Error(`Parameter ${key} must be a valid color`)
+    if (definition.pattern && !new RegExp(definition.pattern).test(value)) throw new Error(`Parameter ${key} has an invalid format`)
+    return
+  }
+  if (!('minimum' in definition) || !('maximum' in definition)) throw new Error(`Parameter ${key} is not numeric`)
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`Parameter ${key} must be a finite number`)
+  if (definition.type === 'integer' && !Number.isInteger(value)) throw new Error(`Parameter ${key} must be an integer`)
+  if (value < definition.minimum || value > definition.maximum) {
+    throw new Error(`Parameter ${key} must be from ${definition.minimum} through ${definition.maximum}`)
+  }
+}
+
 export function parseParameters<Parameters extends StudyParameters>(
   definitions: StudyParameterDefinitions<Parameters>,
   defaults: Parameters,

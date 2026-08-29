@@ -1,16 +1,26 @@
-export type FileRequest =
-  | { type: "read"; path: "artwork.ts" }
+export type ToolRequest =
   | { type: "edit"; path: "artwork.ts"; oldString: string; newString: string; replaceAll?: boolean }
   | { type: "write"; path: "artwork.ts"; content: string }
+  | { type: "set_parameters"; changes: Record<string, string | number | boolean> }
 
-export interface FileResult {
-  content?: string
+export interface ToolResult {
   message?: string
   path?: string
   patch?: string
   additions?: number
   deletions?: number
-  validationError?: string
+  parameters?: Record<string, unknown>
+}
+
+/**
+ * Result of asking the browser to run a tool. Failures carry the current
+ * artwork.ts source so the model can recover without a read tool.
+ */
+export interface ToolOutcome {
+  ok: boolean
+  result?: ToolResult
+  error?: string
+  source?: string
 }
 
 const path = {
@@ -21,18 +31,9 @@ const path = {
 
 export const artworkTools = [
   {
-    name: "read",
-    description: "Read the current FieldArt source file. Read artwork.ts before editing it.",
-    parameters: {
-      type: "object",
-      properties: { path },
-      required: ["path"],
-    },
-  },
-  {
     name: "edit",
     description:
-      "Replace exact text in artwork.ts. Read the file first and copy oldString exactly. The edit fails if oldString is absent or non-unique unless replaceAll is true.",
+      "Replace exact text in artwork.ts. Copy oldString exactly from the current file contents in this conversation. The edit fails if oldString is absent or non-unique unless replaceAll is true. Failed edits leave the file unchanged and return the current file contents.",
     parameters: {
       type: "object",
       properties: {
@@ -56,12 +57,26 @@ export const artworkTools = [
       required: ["path", "content"],
     },
   },
+  {
+    name: "set_parameters",
+    description:
+      "Set current values for the artwork's existing parameters without editing code. Use this whenever a request is covered by a parameter (colors, counts, sizes). Values must match the parameter definitions in artwork.ts.",
+    parameters: {
+      type: "object",
+      properties: {
+        changes: {
+          type: "object",
+          description: "Map of parameter name to new value, for example { \"foreground\": \"oklch(40% 0.1 30)\", \"barCount\": 12 }",
+        },
+      },
+      required: ["changes"],
+    },
+  },
 ]
 
-export function parseToolCall(name: unknown, args: unknown): FileRequest {
+export function parseToolCall(name: unknown, args: unknown): ToolRequest {
   let input = typeof args === "string" ? JSON.parse(args) : args
   if (!isRecord(input)) input = {}
-  if (name === "read") return { type: "read", path: "artwork.ts" }
   if (name === "write") {
     if (typeof input.content !== "string") throw new Error("write requires a content string")
     return { type: "write", path: "artwork.ts", content: input.content }
@@ -78,18 +93,33 @@ export function parseToolCall(name: unknown, args: unknown): FileRequest {
       ...(input.replaceAll === true ? { replaceAll: true } : {}),
     }
   }
+  if (name === "set_parameters") {
+    let changes = isRecord(input.changes) ? input.changes : undefined
+    if (!changes || Object.keys(changes).length === 0) throw new Error("set_parameters requires a changes object")
+    let parsed: Record<string, string | number | boolean> = {}
+    for (let [key, value] of Object.entries(changes)) {
+      if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
+        throw new Error(`Parameter ${key} must be a string, number, or boolean`)
+      }
+      parsed[key] = value
+    }
+    return { type: "set_parameters", changes: parsed }
+  }
   throw new Error(`Unknown tool: ${String(name)}`)
 }
 
-export function toolResultText(request: FileRequest, result: FileResult): string {
-  if (request.type === "read") {
-    if (result.content === undefined) throw new Error("The browser returned no artwork source")
-    return result.content
+export function toolResultText(request: ToolRequest, result: ToolResult): string {
+  if (request.type === "set_parameters") {
+    let message = result.message ?? "Parameters updated"
+    return result.parameters ? `${message}\nCurrent parameter values: ${JSON.stringify(result.parameters)}` : message
   }
-  let message = result.message ?? (request.type === "edit" ? "Edited artwork.ts successfully" : "Wrote artwork.ts successfully")
-  if (!result.validationError) return message
-  let action = request.type === "edit" ? "edit" : "write"
-  return `${message}\n\nThe ${action} was applied, but artwork.ts failed validation: ${result.validationError}\nRead the updated file and repair the validation error.`
+  return result.message ?? (request.type === "edit" ? "Edited artwork.ts successfully" : "Wrote artwork.ts successfully")
+}
+
+/** Model-facing failure text. Includes the current source so the model can recover. */
+export function toolFailureText(error: string, source: string | undefined): string {
+  if (!source) return `Error: ${error}`
+  return `Error: ${error}\n\nThe file was not changed. Current artwork.ts:\n\`\`\`ts\n${source}\n\`\`\``
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

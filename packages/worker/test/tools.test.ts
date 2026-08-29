@@ -1,12 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
-import { parseToolCall, toolResultText } from "../src/tools"
+import { parseToolCall, toolFailureText, toolResultText } from "../src/tools"
 
 describe("parseToolCall", () => {
-  test("parses read calls", () => {
-    expect(parseToolCall("read", { path: "artwork.ts" })).toEqual({ type: "read", path: "artwork.ts" })
-  })
-
   test("parses edit calls with JSON string arguments", () => {
     expect(parseToolCall("edit", JSON.stringify({ oldString: "a", newString: "b", replaceAll: true }))).toEqual({
       type: "edit",
@@ -21,22 +17,37 @@ describe("parseToolCall", () => {
     expect(parseToolCall("write", { content: "source" })).toEqual({ type: "write", path: "artwork.ts", content: "source" })
   })
 
-  test("rejects unknown tools and invalid input", () => {
-    expect(() => parseToolCall("delete", {})).toThrow("Unknown tool: delete")
+  test("parses set_parameters calls", () => {
+    expect(parseToolCall("set_parameters", { changes: { foreground: "oklch(40% 0.1 30)", barCount: 9, sweep: true } })).toEqual({
+      type: "set_parameters",
+      changes: { foreground: "oklch(40% 0.1 30)", barCount: 9, sweep: true },
+    })
+  })
+
+  test("rejects unknown and removed tools and invalid input", () => {
+    expect(() => parseToolCall("read", { path: "artwork.ts" })).toThrow("Unknown tool: read")
     expect(() => parseToolCall("edit", { oldString: "a" })).toThrow("edit requires oldString and newString strings")
     expect(() => parseToolCall("write", {})).toThrow("write requires a content string")
+    expect(() => parseToolCall("set_parameters", { changes: {} })).toThrow("set_parameters requires a changes object")
+    expect(() => parseToolCall("set_parameters", { changes: { key: { nested: true } } })).toThrow("Parameter key must be a string, number, or boolean")
   })
 })
 
-describe("toolResultText", () => {
-  test("returns file content for reads", () => {
-    expect(toolResultText({ type: "read", path: "artwork.ts" }, { content: "source" })).toBe("source")
-    expect(() => toolResultText({ type: "read", path: "artwork.ts" }, {})).toThrow("The browser returned no artwork source")
-  })
-
-  test("summarizes edits and surfaces validation errors", () => {
+describe("tool result text", () => {
+  test("summarizes edits", () => {
     let request = { type: "edit", path: "artwork.ts", oldString: "a", newString: "b" } as const
     expect(toolResultText(request, { message: "Edited artwork.ts successfully" })).toBe("Edited artwork.ts successfully")
-    expect(toolResultText(request, { validationError: "x is undefined" })).toContain("failed validation: x is undefined")
+  })
+
+  test("includes current parameter values for set_parameters", () => {
+    let request = { type: "set_parameters", changes: { barCount: 9 } } as const
+    expect(toolResultText(request, { message: "Parameters updated", parameters: { barCount: 9 } })).toBe(
+      'Parameters updated\nCurrent parameter values: {"barCount":9}',
+    )
+  })
+
+  test("failure text embeds the current source when available", () => {
+    expect(toolFailureText("oldString was not found in artwork.ts", "let a = 1")).toContain("Current artwork.ts:\n```ts\nlet a = 1\n```")
+    expect(toolFailureText("boom", undefined)).toBe("Error: boom")
   })
 })

@@ -1,0 +1,13 @@
+{
+  "name": "fieldart-evals",
+  "private": true,
+  "scripts": {
+    "eval": "bun src/run.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.13",
+    "typescript": "5.8.2"
+  }
+}

@@ -8,6 +8,9 @@ interface PromptResponse {
 export async function requestArtworkEdit(input: {
   instruction: string
   source: string
+  parameters: Record<string, string | number | boolean>
+  sourceEdited: boolean
+  parametersEdited: boolean
   sessionID: string
   signal?: AbortSignal
 }) {
@@ -18,11 +21,20 @@ export async function requestArtworkEdit(input: {
     sessionID: input.sessionID,
     currentSourceLength: input.source.length,
     promptLength: input.instruction.length,
+    sourceEdited: input.sourceEdited,
+    parametersEdited: input.parametersEdited,
   })
   let response = await fetch(`${artworkBackendURL}/api/prompt`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ text: input.instruction, sessionID: input.sessionID }),
+    body: JSON.stringify({
+      text: input.instruction,
+      sessionID: input.sessionID,
+      source: input.source,
+      parameters: input.parameters,
+      sourceEdited: input.sourceEdited,
+      parametersEdited: input.parametersEdited,
+    }),
     signal: input.signal,
   })
   console.info('[Fieldnote prompt] Response received', {

@@ -4,10 +4,11 @@ export const systemPrompt = `You edit the current FieldArt artwork to satisfy th
 
 WORKFLOW
 - Do not ask follow-up questions. Make the best reasonable interpretation of the request.
-- The artwork is the file artwork.ts.
-- Always read artwork.ts before changing it.
-- Use edit for focused exact replacements and write only when a complete rewrite is necessary.
-- Tool changes execute and validate in the browser. If a tool reports a validation error, correct the file with another tool call.
+- The artwork is the file artwork.ts. Its current contents are always provided in the conversation: at the start, whenever the user edits it manually, and in any failed tool result. There is no read tool. Track the file through your own successful edits.
+- Prefer set_parameters when an existing parameter covers the request (colors, counts, sizes). It changes the current values without editing code.
+- Use edit for focused exact code replacements and write only when a complete rewrite is necessary. Edit code when the request needs structural changes or new parameters; change parameter default values only when asked to change the artwork's baseline.
+- Copy oldString exactly from the current file contents in this conversation.
+- Changes execute and validate in the browser. A failed edit or failed validation leaves the file unchanged and returns the current contents; use them to correct your next attempt.
 - Finish with a brief summary after the requested change has been applied.
 
 SOURCE RULES

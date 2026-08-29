@@ -7,7 +7,7 @@ const originalFetch = globalThis.fetch
 afterEach(() => { globalThis.fetch = originalFetch })
 
 describe('artwork prompting', () => {
-  test('sends only the session and prompt text', async () => {
+  test('sends the prompt with the current source, parameters, and dirty flags', async () => {
     let called: { url?: string; init?: RequestInit } = {}
     globalThis.fetch = mock(async (url: string | URL | Request, init?: RequestInit) => {
       called = { url: String(url), init }
@@ -16,21 +16,24 @@ describe('artwork prompting', () => {
 
     let source = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'current', parameters: {}, create() { return scene() } })`
     expect(await requestArtworkEdit({
-      instruction: 'Make it blue', source, sessionID: 'ses_test',
+      instruction: 'Make it blue', source, parameters: { barCount: 12 }, sourceEdited: true, parametersEdited: false, sessionID: 'ses_test',
     })).toEqual({ sessionID: 'ses_test' })
     expect(called.url).toBe('http://localhost:8787/api/prompt')
     expect(called.init?.method).toBe('POST')
     let body = JSON.parse(String(called.init?.body))
     expect(body.sessionID).toBe('ses_test')
     expect(body.text).toBe('Make it blue')
-    expect(Object.keys(body).sort()).toEqual(['sessionID', 'text'])
-    expect(String(called.init?.body)).not.toContain(source)
+    expect(body.source).toBe(source)
+    expect(body.parameters).toEqual({ barCount: 12 })
+    expect(body.sourceEdited).toBe(true)
+    expect(body.parametersEdited).toBe(false)
+    expect(Object.keys(body).sort()).toEqual(['parameters', 'parametersEdited', 'sessionID', 'source', 'sourceEdited', 'text'])
   })
 
   test('surfaces backend error messages', async () => {
     globalThis.fetch = mock(async () => Response.json({ error: { message: 'Model unavailable' } }, { status: 502 })) as unknown as typeof fetch
     await expect(requestArtworkEdit({
-      instruction: 'Change it', source: 'source', sessionID: 'ses_test',
+      instruction: 'Change it', source: 'source', parameters: {}, sourceEdited: false, parametersEdited: false, sessionID: 'ses_test',
     })).rejects.toThrow('Model unavailable')
   })
 

@@ -8,3 +8,4 @@ packages/frontend/tmp/
 packages/worker/.wrangler/
 packages/worker/.dev.vars
 .DS_Store
+packages/evals/tmp/
