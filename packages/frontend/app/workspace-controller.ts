@@ -552,18 +552,41 @@ class WorkspaceController {
   }
 
   private async executeArtworkFileRequest(request: Record<string, unknown>) {
-    let current = workspaceStore.get(workspaceAtom).source
+    let state = workspaceStore.get(workspaceAtom)
+    let current = state.source
+    let previousDefinitions = state.definition?.parameters ?? {}
     let operation = parseArtworkFileRequest(request)
     let result = applyArtworkFileRequest(current, operation)
     if ('content' in result) return result
     let source = result.source
     let applied = await this.replaceSource(source, undefined, false)
+    if (applied) await this.adoptChangedParameterDefaults(previousDefinitions)
     let validationError = applied ? undefined : workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '')
     this.commitSourceUrl(source, workspaceStore.get(workspaceAtom).name)
     updateArtworkSessionSource(source)
     return operation.type === 'edit'
       ? { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', current, source), validationError }
       : { message: 'Wrote artwork.ts successfully', validationError }
+  }
+
+  /**
+   * After an AI edit reloads the source, parameter values are preserved by the
+   * runtime, so an edit that only changes a parameter default would be
+   * invisible. Adopt the new default for every parameter whose default the
+   * edit changed, while keeping values for untouched parameters.
+   */
+  private async adoptChangedParameterDefaults(previousDefinitions: Record<string, StudyParameterDefinition>) {
+    let state = workspaceStore.get(workspaceAtom)
+    let definitions = state.definition?.parameters ?? {}
+    let changes: StudyParameters = {}
+    for (let [key, definition] of Object.entries(definitions)) {
+      let previousDefault = previousDefinitions[key]?.default
+      if (definition.default === previousDefault) continue
+      if (state.parameters[key] === definition.default) continue
+      changes[key] = definition.default
+    }
+    if (Object.keys(changes).length === 0) return
+    await this.setParameters({ ...state.parameters, ...changes })
   }
 
   private disconnectConversation() {
