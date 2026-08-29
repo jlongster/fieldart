@@ -3,7 +3,7 @@ import path from 'node:path'
 
 let root = path.resolve(import.meta.dir, '..')
 let generated = path.join(root, 'app/assets/artwork-api.generated.d.ts')
-let backendGenerated = path.resolve(root, '../backend/src/artwork-api.generated.ts')
+let backendGenerated = path.resolve(root, '../worker/src/artwork-api.generated.ts')
 let checking = process.argv.includes('--check')
 let outputFile = checking ? path.join(root, 'tmp/artwork-api.generated.check.d.ts') : generated
 
@@ -25,7 +25,7 @@ if (checking) {
   let current = await readFile(generated, 'utf8').catch(() => '')
   if (current !== output) throw new Error('app/assets/artwork-api.generated.d.ts is stale; run bun run generate:art-api')
   let backendCurrent = await readFile(backendGenerated, 'utf8').catch(() => '')
-  if (backendCurrent !== backendModule(output)) throw new Error('backend artwork API definition is stale; run bun run generate:art-api')
+  if (backendCurrent !== backendModule(output)) throw new Error('worker artwork API definition is stale; run bun run generate:art-api')
 } else {
   await writeFile(generated, output)
   await writeFile(backendGenerated, backendModule(output))

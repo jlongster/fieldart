@@ -10,6 +10,7 @@ import {
 import type { StudyParameterValue, StudyParameters } from '../study-definition.ts'
 import { withArtworkSeed } from '../generative/seed-context.ts'
 import { isColor } from '../generative/color.ts'
+import { randomUUID } from '../random-uuid.ts'
 
 export type RuntimeDiagnosticKind = 'load' | 'contract' | 'evaluation' | 'render'
 
@@ -148,7 +149,7 @@ export class ArtworkRuntime {
     let parameters = options.preserveParameters === false
       ? defaultsFor(current.definition)
       : current.parameters
-    if (options.preserveSeed === false) this.seed = crypto.randomUUID()
+    if (options.preserveSeed === false) this.seed = randomUUID()
 
     let replacement = this.start(
       current.definition,

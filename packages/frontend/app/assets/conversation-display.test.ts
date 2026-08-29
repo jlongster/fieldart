@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 
 import { conversationDisplayItems } from './conversation-display.ts'
-import type { ConversationMessage } from './opencode-events.ts'
+import type { ConversationMessage } from './conversation-events.ts'
 
 describe('conversation display grouping', () => {
   test('groups contiguous thoughts and tools across assistant steps', () => {

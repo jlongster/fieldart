@@ -5,6 +5,7 @@ import { type OklchColor } from './assets/color/artwork-tint.ts'
 import { abortArtworkSession, artworkBackendURL, createArtworkSession, requestArtworkEdit } from './assets/artwork-prompt.ts'
 import { artworkSession, clearArtworkSession, reconcileArtworkSession, storeArtworkSession, updateArtworkSessionSource } from './assets/artwork-session.ts'
 import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse } from './artwork-worker-protocol.ts'
+import { randomUUID } from './random-uuid.ts'
 import { builtinStudySources, builtinStudyUrl, blankStudySource } from './assets/builtin-study-sources.ts'
 import { createCodeMirrorInspector, type CodeMirrorInspector } from './assets/code-mirror-inspector.ts'
 import { formatArtworkSource } from './assets/code-inspector.ts'
@@ -12,7 +13,7 @@ import { applyArtworkFileRequest, parseArtworkFileRequest } from './assets/artwo
 import { artworkPatch } from './assets/artwork-diff.ts'
 import { isConversationNearBottom } from './assets/conversation-scroll.ts'
 import { SerialQueue } from './assets/serial-queue.ts'
-import { appendOpenCodeEvent, parseOpenCodeEvent } from './assets/opencode-events.ts'
+import { appendConversationEvent, parseConversationEvent } from './assets/conversation-events.ts'
 import { decodeSource, encodeSource, isCompressedSource } from './assets/source-codec.ts'
 import { getScreenPixelRatio, observeScreenPixelRatio, resolveScreenResolution } from './assets/screen-resolution.ts'
 import { isColor } from './generative/color.ts'
@@ -228,13 +229,13 @@ class WorkspaceController {
     let previousSessionID = artworkSession(state.source)
     this.promptAbort?.abort()
     if (previousSessionID && state.promptPending) {
-      await abortArtworkSession({ sessionID: previousSessionID, userID: this.promptUserID() }).catch((error) => {
+      await abortArtworkSession({ sessionID: previousSessionID }).catch((error) => {
         console.error('[Fieldnote conversation] Could not stop the previous session before reset', { previousSessionID, error })
       })
     }
     updateWorkspace({ conversationResetting: true, conversationEvents: [], conversationStatus: 'Resetting…', promptPending: false, renderProcessing: false })
     try {
-      let sessionID = await createArtworkSession({ userID: this.promptUserID() })
+      let sessionID = await createArtworkSession()
       let source = workspaceStore.get(workspaceAtom).source
       storeArtworkSession(sessionID, source)
       this.conversationPinned = true
@@ -383,7 +384,7 @@ class WorkspaceController {
       return
     }
     let previousSource = state.source
-    let requestID = crypto.randomUUID()
+    let requestID = randomUUID()
     this.promptAbort?.abort()
     let abort = new AbortController()
     this.promptAbort = abort
@@ -399,7 +400,7 @@ class WorkspaceController {
       let sessionID = artworkSession(previousSource)
       if (!sessionID) {
         updateWorkspace({ renderNotice: 'Creating artwork session…', renderFailed: false, renderProcessing: true })
-        sessionID = await createArtworkSession({ userID: this.promptUserID(), signal: abort.signal })
+        sessionID = await createArtworkSession({ signal: abort.signal })
         storeArtworkSession(sessionID, previousSource)
         await this.connectConversation(sessionID)
         console.info('[Fieldnote prompt] Session stored for this tab', { requestID, sessionID, reused: false })
@@ -415,7 +416,6 @@ class WorkspaceController {
       let result = await requestArtworkEdit({
         instruction,
         source: previousSource,
-        userID: this.promptUserID(),
         sessionID,
         signal: abort.signal,
       })
@@ -456,7 +456,7 @@ class WorkspaceController {
     this.generation++
     let sessionID = artworkSession(this.promptPreviousSource ?? workspaceStore.get(workspaceAtom).source)
     if (sessionID) {
-      abortArtworkSession({ sessionID, userID: this.promptUserID() }).catch((error) => {
+      abortArtworkSession({ sessionID }).catch((error) => {
         console.error('[Fieldnote prompt] Could not stop server session', { sessionID, error })
       })
     } else {
@@ -495,15 +495,6 @@ class WorkspaceController {
     if (study) { clearArtworkSession(); location.href = builtinStudyUrl(study, location.origin) }
   }
 
-  private promptUserID() {
-    let key = 'fieldnote-user-id'
-    let existing = localStorage.getItem(key)
-    if (existing) return existing
-    let created = crypto.randomUUID()
-    localStorage.setItem(key, created)
-    return created
-  }
-
   private connectConversation(sessionID: string | undefined): Promise<void> {
     if (sessionID && this.conversationSessionID === sessionID && this.conversationSocket) {
       return this.conversationReady ?? Promise.resolve()
@@ -515,9 +506,8 @@ class WorkspaceController {
     }
     this.conversationSessionID = sessionID
     updateWorkspace({ conversationEvents: [], conversationStatus: 'Connecting…' })
-    let url = new URL(`/api/opencode/session/${encodeURIComponent(sessionID)}/events`, artworkBackendURL)
+    let url = new URL(`/api/session/${encodeURIComponent(sessionID)}/events`, artworkBackendURL)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    url.searchParams.set('user', this.promptUserID())
     let socket = new WebSocket(url)
     this.conversationSocket = socket
     this.conversationReady = new Promise((resolve, reject) => {
@@ -543,9 +533,9 @@ class WorkspaceController {
           )
           return
         }
-        let message = parseOpenCodeEvent(value)
+        let message = parseConversationEvent(value)
         if (!message || message.properties.sessionID !== sessionID) return
-        updateWorkspace((state) => ({ ...state, conversationEvents: appendOpenCodeEvent(state.conversationEvents, message), conversationStatus: '' }))
+        updateWorkspace((state) => ({ ...state, conversationEvents: appendConversationEvent(state.conversationEvents, message), conversationStatus: '' }))
       } catch {
         updateWorkspace({ conversationStatus: 'The conversation response was invalid.' })
       }

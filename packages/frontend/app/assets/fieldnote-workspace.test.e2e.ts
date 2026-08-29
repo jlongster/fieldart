@@ -58,11 +58,11 @@ test('shows the artwork prompt in the sidebar and exposes both submit gestures',
   let generated = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'prompt-result', parameters: {}, create() { return scene({ background: '#d8e8f8' }) } })`
   let requests: Array<{ text: string; sessionID: string }> = []
   let sessionsCreated = 0
-  await page.route('http://localhost:8787/api/opencode/session', (route) => {
+  await page.route('**/api/session', (route) => {
     sessionsCreated++
     return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_browser' }) })
   })
-  await page.route('http://localhost:8787/api/opencode/prompt', async (route) => {
+  await page.route('**/api/prompt', async (route) => {
     requests.push(JSON.parse(route.request().postData()!))
     await route.fulfill({
       contentType: 'application/json',
@@ -90,8 +90,8 @@ test('shows the artwork prompt in the sidebar and exposes both submit gestures',
 })
 
 test('keeps the current artwork when prompting returns invalid source', async ({ page }) => {
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_invalid' }) }))
-  await page.route('http://localhost:8787/api/opencode/prompt', (route) => route.fulfill({
+  await page.route('**/api/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_invalid' }) }))
+  await page.route('**/api/prompt', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ sessionID: 'ses_invalid', messages: [{ type: 'assistant', content: [{ type: 'text', text: 'I could not do that.' }] }] }),
   }))
@@ -107,8 +107,8 @@ test('keeps the current artwork when prompting returns invalid source', async ({
 })
 
 test('applies multiple parameter instructions without changing source', async ({ page }) => {
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_parameters' }) }))
-  await page.route('http://localhost:8787/api/opencode/prompt', (route) => route.fulfill({
+  await page.route('**/api/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_parameters' }) }))
+  await page.route('**/api/prompt', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       sessionID: 'ses_parameters',
@@ -128,8 +128,8 @@ test('applies multiple parameter instructions without changing source', async ({
 
 test('applies new source and its parameter instructions together', async ({ page }) => {
   let generated = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'combined-result', parameters: { strength: { type: 'number', label: 'Strength', description: '', group: 'Style', default: 0.2, minimum: 0, maximum: 1, step: 0.1 } }, create({ parameters }) { return scene({ background: parameters.strength > 0.5 ? '#202840' : '#e8e8e8' }) } })`
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_combined' }) }))
-  await page.route('http://localhost:8787/api/opencode/prompt', (route) => route.fulfill({
+  await page.route('**/api/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_combined' }) }))
+  await page.route('**/api/prompt', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       sessionID: 'ses_combined',
@@ -146,8 +146,8 @@ test('applies new source and its parameter instructions together', async ({ page
 
 test('rolls back generated source when a parameter instruction is invalid', async ({ page }) => {
   let generated = `import { defineArtwork, scene } from '@fieldnote/art'\nexport default defineArtwork({ id: 'should-rollback', parameters: {}, create() { return scene() } })`
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_rollback' }) }))
-  await page.route('http://localhost:8787/api/opencode/prompt', (route) => route.fulfill({
+  await page.route('**/api/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_rollback' }) }))
+  await page.route('**/api/prompt', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       sessionID: 'ses_rollback',
@@ -166,12 +166,12 @@ test('rolls back generated source when a parameter instruction is invalid', asyn
 test('stops an active artwork prompt without losing its draft', async ({ page }) => {
   let aborted = false
   let promptStarted = false
-  await page.route('http://localhost:8787/api/opencode/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_stop' }) }))
-  await page.route('http://localhost:8787/api/opencode/session/ses_stop/abort', (route) => {
+  await page.route('**/api/session', (route) => route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({ sessionID: 'ses_stop' }) }))
+  await page.route('**/api/session/ses_stop/abort', (route) => {
     aborted = true
     return route.fulfill({ status: 202, contentType: 'application/json', body: JSON.stringify({ aborted: true, sessionID: 'ses_stop' }) })
   })
-  await page.route('http://localhost:8787/api/opencode/prompt', async (route) => {
+  await page.route('**/api/prompt', async (route) => {
     promptStarted = true
     await new Promise((resolve) => setTimeout(resolve, 10_000))
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ messages: [] }) })

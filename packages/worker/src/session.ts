@@ -1,0 +1,232 @@
+import type { Env } from "./env"
+import { systemPrompt } from "./system-prompt"
+import { artworkTools, parseToolCall, toolResultText, type FileRequest, type FileResult } from "./tools"
+
+const maxSteps = 24
+const fileRequestTimeoutMs = 30_000
+
+interface ToolCall {
+  name?: string
+  arguments?: unknown
+}
+
+interface ModelResult {
+  response?: string
+  tool_calls?: ToolCall[]
+}
+
+interface PendingFile {
+  resolve: (result: FileResult) => void
+  reject: (error: Error) => void
+  timer: ReturnType<typeof setTimeout>
+}
+
+/**
+ * One Durable Object per artwork conversation. It owns the durable event log,
+ * the model message history, the event WebSockets, and the reverse file RPC to
+ * the browser that applies read/edit/write operations to artwork.ts.
+ */
+export class ArtworkSession {
+  private readonly state: DurableObjectState
+  private readonly env: Env
+  private readonly pendingFiles = new Map<string, PendingFile>()
+  private running = false
+  private aborted = false
+
+  constructor(state: DurableObjectState, env: Env) {
+    this.state = state
+    this.env = env
+    state.storage.sql.exec(
+      `CREATE TABLE IF NOT EXISTS event (seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL, type TEXT NOT NULL, properties TEXT NOT NULL);
+       CREATE TABLE IF NOT EXISTS history (seq INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL)`,
+    )
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    let url = new URL(request.url)
+    let sessionID = url.searchParams.get("session") ?? ""
+    if (!sessionID) return Response.json({ error: { message: "Missing session" } }, { status: 400 })
+    if (url.pathname === "/events") return this.connect(request)
+    if (url.pathname === "/prompt" && request.method === "POST") return this.prompt(request, sessionID)
+    if (url.pathname === "/abort" && request.method === "POST") return this.abort(sessionID)
+    return new Response("Not found", { status: 404 })
+  }
+
+  private connect(request: Request): Response {
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("Expected a WebSocket upgrade", { status: 426 })
+    }
+    let pair = new WebSocketPair()
+    this.state.acceptWebSocket(pair[1])
+    for (let row of this.state.storage.sql.exec("SELECT id, type, properties FROM event ORDER BY seq")) {
+      pair[1].send(JSON.stringify({ id: row.id, type: row.type, properties: JSON.parse(String(row.properties)) }))
+    }
+    return new Response(null, { status: 101, webSocket: pair[0] })
+  }
+
+  webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    if (typeof data !== "string") return
+    if (data === "ping") {
+      socket.send("pong")
+      return
+    }
+    let value: unknown
+    try {
+      value = JSON.parse(data)
+    } catch {
+      return
+    }
+    if (!isRecord(value) || value.type !== "fieldart.file.response" || typeof value.id !== "string") return
+    let pending = this.pendingFiles.get(value.id)
+    if (!pending) return
+    this.pendingFiles.delete(value.id)
+    clearTimeout(pending.timer)
+    if (value.ok === true && isRecord(value.result)) pending.resolve(value.result as FileResult)
+    else pending.reject(new Error(typeof value.error === "string" ? value.error : "Artwork tool failed"))
+  }
+
+  private async prompt(request: Request, sessionID: string): Promise<Response> {
+    let body = (await request.json().catch(() => undefined)) as { text?: unknown } | undefined
+    let text = typeof body?.text === "string" ? body.text.trim() : ""
+    if (!text) return new Response("Invalid text", { status: 400 })
+    if (this.running) return Response.json({ error: { message: "A prompt is already running in this session" } }, { status: 409 })
+    this.running = true
+    this.aborted = false
+    try {
+      await this.runAgent(sessionID, text)
+      return Response.json({ sessionID, aborted: this.aborted || undefined })
+    } catch (error) {
+      let message = error instanceof Error ? error.message : "Artwork generation failed"
+      return Response.json({ sessionID, error: { message } }, { status: 502 })
+    } finally {
+      this.running = false
+    }
+  }
+
+  private abort(sessionID: string): Response {
+    this.aborted = true
+    for (let [id, pending] of this.pendingFiles) {
+      this.pendingFiles.delete(id)
+      clearTimeout(pending.timer)
+      pending.reject(new Error("The session was aborted"))
+    }
+    return Response.json({ aborted: true, sessionID }, { status: 202 })
+  }
+
+  private async runAgent(sessionID: string, text: string) {
+    let messages = this.loadHistory()
+    let messageID = newID("msg")
+    this.emit("conversation.user", { sessionID, messageID, text })
+    this.pushHistory(messages, { role: "user", content: text })
+    let assistantMessageID = newID("msg")
+    this.emit("conversation.assistant", { sessionID, assistantMessageID })
+    for (let step = 0; step < maxSteps; step++) {
+      if (this.aborted) return
+      let result = await this.runModel(messages)
+      if (this.aborted) return
+      let calls = Array.isArray(result.tool_calls) ? result.tool_calls : []
+      if (calls.length === 0) {
+        let answer = result.response ?? ""
+        this.emit("conversation.text", { sessionID, assistantMessageID, textID: newID("txt"), text: answer })
+        this.pushHistory(messages, { role: "assistant", content: answer })
+        return
+      }
+      this.pushHistory(messages, { role: "assistant", content: result.response ?? "", tool_calls: calls })
+      for (let call of calls) {
+        if (this.aborted) return
+        await this.runTool(sessionID, assistantMessageID, messages, call)
+      }
+    }
+    throw new Error(`The model did not finish within ${maxSteps} steps`)
+  }
+
+  private async runTool(sessionID: string, assistantMessageID: string, messages: Record<string, unknown>[], call: ToolCall) {
+    let callID = newID("call")
+    let name = typeof call.name === "string" ? call.name : "tool"
+    let request: FileRequest
+    try {
+      request = parseToolCall(call.name, call.arguments)
+    } catch (error) {
+      let message = error instanceof Error ? error.message : "Invalid tool call"
+      this.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: name, error: message })
+      this.pushHistory(messages, { role: "tool", name, content: `Error: ${message}` })
+      return
+    }
+    this.emit("conversation.tool.called", { sessionID, assistantMessageID, callID, tool: request.type, input: request })
+    try {
+      let result = await this.requestFile(request)
+      let content = toolResultText(request, result)
+      this.emit("conversation.tool.success", { sessionID, assistantMessageID, callID, content, structured: result })
+      this.pushHistory(messages, { role: "tool", name, content })
+    } catch (error) {
+      let message = error instanceof Error ? error.message : "Artwork tool failed"
+      this.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: request.type, error: message })
+      this.pushHistory(messages, { role: "tool", name, content: `Error: ${message}` })
+    }
+  }
+
+  private async runModel(messages: Record<string, unknown>[]): Promise<ModelResult> {
+    let options = this.env.AI_GATEWAY ? { gateway: { id: this.env.AI_GATEWAY } } : undefined
+    let result = await this.env.AI.run(
+      this.env.AI_MODEL,
+      {
+        messages: [{ role: "system", content: systemPrompt }, ...messages],
+        tools: artworkTools,
+        max_tokens: 4096,
+      },
+      options,
+    )
+    if (!isRecord(result)) throw new Error("The model returned an invalid response")
+    return result as ModelResult
+  }
+
+  /** Ask a connected browser to apply a file operation to artwork.ts. */
+  private requestFile(request: FileRequest): Promise<FileResult> {
+    let sockets = this.state.getWebSockets()
+    if (sockets.length === 0) throw new Error("No browser is connected to apply artwork changes")
+    let id = newID("file")
+    return new Promise<FileResult>((resolve, reject) => {
+      let timer = setTimeout(() => {
+        this.pendingFiles.delete(id)
+        reject(new Error("The browser did not answer the artwork file request"))
+      }, fileRequestTimeoutMs)
+      this.pendingFiles.set(id, { resolve, reject, timer })
+      let frame = JSON.stringify({ type: "fieldart.file.request", id, request })
+      for (let socket of sockets) socket.send(frame)
+    })
+  }
+
+  private emit(type: string, properties: Record<string, unknown>) {
+    let id = newID("evt")
+    this.state.storage.sql.exec("INSERT INTO event (id, type, properties) VALUES (?, ?, ?)", id, type, JSON.stringify(properties))
+    let frame = JSON.stringify({ id, type, properties })
+    for (let socket of this.state.getWebSockets()) {
+      try {
+        socket.send(frame)
+      } catch {
+        /* Closed sockets are cleaned up by the runtime. */
+      }
+    }
+  }
+
+  private loadHistory(): Record<string, unknown>[] {
+    let messages: Record<string, unknown>[] = []
+    for (let row of this.state.storage.sql.exec("SELECT message FROM history ORDER BY seq")) {
+      messages.push(JSON.parse(String(row.message)))
+    }
+    return messages
+  }
+
+  private pushHistory(messages: Record<string, unknown>[], message: Record<string, unknown>) {
+    messages.push(message)
+    this.state.storage.sql.exec("INSERT INTO history (message) VALUES (?)", JSON.stringify(message))
+  }
+}
+
+function newID(prefix: string) {
+  return `${prefix}_${crypto.randomUUID().replaceAll("-", "")}`
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}

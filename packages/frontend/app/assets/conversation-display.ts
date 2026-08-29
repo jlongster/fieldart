@@ -1,4 +1,4 @@
-import type { ConversationMessage, ConversationPart } from './opencode-events.ts'
+import type { ConversationMessage, ConversationPart } from './conversation-events.ts'
 
 export type ConversationActivityPart = Extract<ConversationPart, { type: 'reasoning' | 'tool' }>
 

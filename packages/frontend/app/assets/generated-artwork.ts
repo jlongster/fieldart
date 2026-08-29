@@ -1,8 +1,15 @@
 import type { Scene } from '../generative/types.ts'
 import { ArtworkRuntime, type LoadResult } from '../runtime/runtime.ts'
 import { loadBrowserArtworkModule } from '../runtime/browser-module-loader.ts'
+import * as PublicArt from '../generative/public.ts'
 
-const publicArtModuleUrl = new URL('../generative/public.ts', import.meta.url).href
+const publicArtGlobal = '__fieldnotePublicArt'
+Object.assign(globalThis, { [publicArtGlobal]: PublicArt })
+const publicArtModuleUrl = URL.createObjectURL(new Blob([
+  Object.keys(PublicArt)
+    .map((name) => `export const ${name} = globalThis.${publicArtGlobal}[${JSON.stringify(name)}]`)
+    .join('\n'),
+], { type: 'text/javascript' }))
 
 export class GeneratedArtwork {
   private revision = 0

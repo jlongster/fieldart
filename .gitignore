@@ -5,6 +5,6 @@ packages/frontend/test-results/
 packages/frontend/playwright-report/
 packages/frontend/db/*.sqlite
 packages/frontend/tmp/
-packages/backend/.dev.vars
-packages/backend/.wrangler/
+packages/worker/.wrangler/
+packages/worker/.dev.vars
 .DS_Store

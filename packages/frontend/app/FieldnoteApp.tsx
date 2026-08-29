@@ -7,7 +7,7 @@ import type { NumberParameterDefinition, StudyParameterDefinition, StudyParamete
 import { workspaceController } from './workspace-controller.ts'
 import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
-import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type OpenCodeEvent } from './assets/opencode-events.ts'
+import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type ConversationEvent } from './assets/conversation-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
 import { baseThemeVariables, semanticColorMappings, type ArtworkTheme, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
 import { analyzeArtworkTint, artworkChromaReference, effectiveTintAmount, tintStrengthMultiplier } from './assets/color/artwork-tint.ts'
@@ -57,7 +57,7 @@ export function FieldnoteApp() {
   )
 }
 
-function ConversationPanel({ events, status, resetting, themeMode, promptText, promptPending, promptReady }: { events: OpenCodeEvent[]; status: string; resetting: boolean; themeMode: 'light' | 'dark'; promptText: string; promptPending: boolean; promptReady: boolean }) {
+function ConversationPanel({ events, status, resetting, themeMode, promptText, promptPending, promptReady }: { events: ConversationEvent[]; status: string; resetting: boolean; themeMode: 'light' | 'dark'; promptText: string; promptPending: boolean; promptReady: boolean }) {
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
   return <section aria-label="OpenCode conversation" className="conversation-panel">

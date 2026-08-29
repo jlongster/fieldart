@@ -8,7 +8,7 @@ describe('generated artwork imports', () => {
     let resolved = resolvePublicArtImport(source)
 
     expect(resolved).not.toContain("'@fieldnote/art'")
-    expect(resolved).toContain('/app/generative/public.ts')
+    expect(resolved).toContain('blob:')
   })
 
   test('rejects internal and dynamic imports', () => {

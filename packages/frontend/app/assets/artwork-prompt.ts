@@ -1,32 +1,27 @@
-export const artworkBackendURL = 'http://localhost:8787'
+export const artworkBackendURL = typeof location === 'undefined' ? 'http://localhost:8787' : location.origin
 
 interface PromptResponse {
   sessionID?: unknown
-  messages?: unknown
   error?: unknown
 }
 
 export async function requestArtworkEdit(input: {
   instruction: string
   source: string
-  userID: string
   sessionID: string
   signal?: AbortSignal
 }) {
   let startedAt = performance.now()
   console.info('[Fieldnote prompt] Sending request', {
-    endpoint: `${artworkBackendURL}/api/opencode/prompt`,
+    endpoint: `${artworkBackendURL}/api/prompt`,
     instruction: input.instruction,
     sessionID: input.sessionID,
     currentSourceLength: input.source.length,
     promptLength: input.instruction.length,
   })
-  let response = await fetch(`${artworkBackendURL}/api/opencode/prompt`, {
+  let response = await fetch(`${artworkBackendURL}/api/prompt`, {
     method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-fieldart-user': input.userID,
-    },
+    headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ text: input.instruction, sessionID: input.sessionID }),
     signal: input.signal,
   })
@@ -53,14 +48,10 @@ export async function requestArtworkEdit(input: {
   return { sessionID: result.sessionID }
 }
 
-export async function createArtworkSession(input: { userID: string; signal?: AbortSignal }) {
-  let endpoint = `${artworkBackendURL}/api/opencode/session`
+export async function createArtworkSession(input: { signal?: AbortSignal } = {}) {
+  let endpoint = `${artworkBackendURL}/api/session`
   console.info('[Fieldnote prompt] Creating session', { endpoint })
-  let response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'x-fieldart-user': input.userID },
-    signal: input.signal,
-  })
+  let response = await fetch(endpoint, { method: 'POST', signal: input.signal })
   let result = await response.json().catch(() => undefined)
   if (!response.ok) {
     let message = responseError(isRecord(result) ? result : undefined) || `Session creation failed (${response.status})`
@@ -75,13 +66,10 @@ export async function createArtworkSession(input: { userID: string; signal?: Abo
   return result.sessionID
 }
 
-export async function abortArtworkSession(input: { sessionID: string; userID: string }) {
-  let endpoint = `${artworkBackendURL}/api/opencode/session/${encodeURIComponent(input.sessionID)}/abort`
+export async function abortArtworkSession(input: { sessionID: string }) {
+  let endpoint = `${artworkBackendURL}/api/session/${encodeURIComponent(input.sessionID)}/abort`
   console.info('[Fieldnote prompt] Sending server abort', { endpoint, sessionID: input.sessionID })
-  let response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'x-fieldart-user': input.userID },
-  })
+  let response = await fetch(endpoint, { method: 'POST' })
   let result = await response.json().catch(() => undefined)
   if (!response.ok) {
     let message = responseError(isRecord(result) ? result : undefined) || `Session abort failed (${response.status})`

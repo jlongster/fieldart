@@ -1,30 +1,38 @@
 # FieldArt
 
-FieldArt is a Bun monorepo containing a Vite frontend and a native Bun backend for exe.dev.
+FieldArt is a Bun monorepo containing a Vite frontend and a Cloudflare Worker backend.
 
 ## Structure
 
 ```text
 packages/
     frontend/  React and Vite application
-    backend/   Bun HTTP, WebSocket, and SQLite service
+    worker/    Cloudflare Worker, Durable Objects, and Workers AI
 ```
+
+The frontend is a static page. The artwork source lives compressed in the URL. AI sessions run in a Durable Object per session, which calls Workers AI (optionally through an AI Gateway) and applies file changes in the browser over a WebSocket.
 
 ## Development
 
-Install dependencies from the repository root:
+Install dependencies and build the frontend once so the Worker has static assets to serve:
 
 ```sh
 bun install
-bun run setup:opencode
+bun run build
 ```
 
-Start both the frontend and backend:
+Start both the frontend and the Worker:
 
 ```sh
 bun run dev
 ```
 
-The frontend runs at `http://localhost:5176` and the backend runs at `http://localhost:8787`.
+The frontend runs at `http://localhost:5176` and proxies `/api` to the Worker at `http://localhost:8787`.
 
-Backend setup, secrets, deployment, and validation details are documented in [`packages/backend/README.md`](./packages/backend/README.md).
+## Deployment
+
+```sh
+bun run deploy
+```
+
+This builds the frontend and deploys the Worker with its static assets to Cloudflare. Details are documented in [`packages/worker/README.md`](./packages/worker/README.md).

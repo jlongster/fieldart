@@ -1,6 +1,6 @@
 import { artworkPatch } from './artwork-diff.ts'
 
-export interface OpenCodeEvent {
+export interface ConversationEvent {
   id: string
   type: string
   properties: Record<string, unknown>
@@ -17,52 +17,48 @@ export type ConversationPart =
   | { id: string; type: 'reasoning'; text: string; streaming: boolean }
   | { id: string; type: 'tool'; name: string; status: 'running' | 'completed' | 'error'; text: string; validationError?: string; edit?: { path: string; patch: string; additions?: number; deletions?: number } }
 
-export function parseOpenCodeEvent(value: unknown): OpenCodeEvent | undefined {
+export function parseConversationEvent(value: unknown): ConversationEvent | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.type !== 'string' || !isRecord(value.properties)) return
   return { id: value.id, type: value.type, properties: value.properties }
 }
 
-export function appendOpenCodeEvent(events: OpenCodeEvent[], event: OpenCodeEvent) {
+export function appendConversationEvent(events: ConversationEvent[], event: ConversationEvent) {
   return events.some((item) => item.id === event.id) ? events : [...events, event]
 }
 
-export function conversationFromEvents(events: OpenCodeEvent[]): ConversationMessage[] {
+export function conversationFromEvents(events: ConversationEvent[]): ConversationMessage[] {
   let messages: ConversationMessage[] = []
   for (let event of events) {
     let value = event.properties
-    if (event.type === 'session.next.prompt.admitted') {
-      let prompt = isRecord(value.prompt) ? value.prompt : {}
-      if (typeof value.messageID === 'string' && typeof prompt.text === 'string') {
-        upsertMessage(messages, { id: value.messageID, type: 'user', content: [{ id: `${value.messageID}:text`, type: 'text', text: prompt.text, streaming: false }] })
+    if (event.type === 'conversation.user') {
+      if (typeof value.messageID === 'string' && typeof value.text === 'string') {
+        upsertMessage(messages, { id: value.messageID, type: 'user', content: [{ id: `${value.messageID}:text`, type: 'text', text: value.text, streaming: false }] })
       }
-      continue
-    }
-    if (event.type === 'session.next.step.started' && typeof value.assistantMessageID === 'string') {
-      upsertMessage(messages, { id: value.assistantMessageID, type: 'assistant', content: [] })
       continue
     }
     let assistantMessageID = typeof value.assistantMessageID === 'string' ? value.assistantMessageID : undefined
     if (!assistantMessageID) continue
+    if (event.type === 'conversation.assistant') {
+      upsertMessage(messages, { id: assistantMessageID, type: 'assistant', content: [] })
+      continue
+    }
     let message = messages.find((item) => item.id === assistantMessageID)
     if (!message) {
       message = { id: assistantMessageID, type: 'assistant', content: [] }
       messages.push(message)
     }
-    if (event.type === 'session.next.text.started' && typeof value.textID === 'string') upsertPart(message, { id: partID('text', value.textID), type: 'text', text: '', streaming: true })
-    if (event.type === 'session.next.text.delta' && typeof value.textID === 'string' && typeof value.delta === 'string') appendPart(message, value.textID, 'text', value.delta)
-    if (event.type === 'session.next.text.ended' && typeof value.textID === 'string' && typeof value.text === 'string') upsertPart(message, { id: partID('text', value.textID), type: 'text', text: value.text, streaming: false })
-    if (event.type === 'session.next.reasoning.started' && typeof value.reasoningID === 'string') upsertPart(message, { id: partID('reasoning', value.reasoningID), type: 'reasoning', text: '', streaming: true })
-    if (event.type === 'session.next.reasoning.delta' && typeof value.reasoningID === 'string' && typeof value.delta === 'string') appendPart(message, value.reasoningID, 'reasoning', value.delta)
-    if (event.type === 'session.next.reasoning.ended' && typeof value.reasoningID === 'string' && typeof value.text === 'string') {
-      let reasoningID = value.reasoningID
-      upsertPart(message, { id: partID('reasoning', reasoningID), type: 'reasoning', text: value.text, streaming: false })
+    if (event.type === 'conversation.text' && typeof value.textID === 'string' && typeof value.text === 'string') {
+      upsertPart(message, { id: partID('text', value.textID), type: 'text', text: value.text, streaming: false })
     }
-    if (event.type === 'session.next.tool.called' && typeof value.callID === 'string' && typeof value.tool === 'string') {
+    if (event.type === 'conversation.tool.called' && typeof value.callID === 'string' && typeof value.tool === 'string') {
       upsertPart(message, { id: partID('tool', value.callID), type: 'tool', name: value.tool, status: 'running', text: toolCallText(value.tool, value.input), edit: value.tool === 'edit' ? editChange(value.input) : undefined })
     }
-    if (event.type === 'session.next.tool.progress' && typeof value.callID === 'string') updateTool(message, value.callID, 'running', toolContentText(value.content))
-    if (event.type === 'session.next.tool.success' && typeof value.callID === 'string') updateTool(message, value.callID, 'completed', toolContentText(value.content), completedEdit(value.structured), validationError(value.structured))
-    if (event.type === 'session.next.tool.failed' && typeof value.callID === 'string') updateTool(message, value.callID, 'error', errorText(value.error))
+    if (event.type === 'conversation.tool.success' && typeof value.callID === 'string') {
+      updateTool(message, value.callID, 'completed', toolContentText(value.content), completedEdit(value.structured), validationError(value.structured))
+    }
+    if (event.type === 'conversation.tool.failed' && typeof value.callID === 'string') {
+      updateTool(message, value.callID, 'error', errorText(value.error))
+    }
   }
   return messages
 }
@@ -77,13 +73,6 @@ function upsertPart(message: ConversationMessage, part: ConversationPart) {
   let index = message.content.findIndex((item) => item.id === part.id)
   if (index === -1) message.content.push(part)
   else message.content[index] = part
-}
-
-function appendPart(message: ConversationMessage, id: string, type: 'text' | 'reasoning', text: string) {
-  let idForPart = partID(type, id)
-  let part = message.content.find((item) => item.id === idForPart)
-  if (part && part.type === type) part.text += text
-  else message.content.push({ id: idForPart, type, text, streaming: true })
 }
 
 function updateTool(message: ConversationMessage, id: string, status: 'running' | 'completed' | 'error', text: string, edit?: { path: string; patch: string; additions?: number; deletions?: number }, warning?: string) {

@@ -1,7 +1,7 @@
 import { atom, createStore } from 'jotai'
 
 import type { ArtworkDescriptor } from './artwork-worker-protocol.ts'
-import type { OpenCodeEvent } from './assets/opencode-events.ts'
+import type { ConversationEvent } from './assets/conversation-events.ts'
 import { defaultThemeConfiguration, emptyThemeColorOverrides, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
 import type { StudyParameters } from './study-definition.ts'
 
@@ -14,7 +14,7 @@ export interface WorkspaceState {
   showCode: boolean
   showConversation: boolean
   showColors: boolean
-  conversationEvents: OpenCodeEvent[]
+  conversationEvents: ConversationEvent[]
   conversationStatus: string
   conversationResetting: boolean
   themeMode: 'light' | 'dark'

@@ -1,9 +1,6 @@
-import { Effect, Layer, Schema } from "effect"
-import { SystemContext } from "@opencode-ai/core/system-context"
-import { SystemContextRegistry } from "@opencode-ai/core/system-context/registry"
 import artworkApiDefinition from "./artwork-api.generated"
 
-const instructions = `You edit the current FieldArt artwork to satisfy the user's requests.
+export const systemPrompt = `You edit the current FieldArt artwork to satisfy the user's requests.
 
 WORKFLOW
 - Do not ask follow-up questions. Make the best reasonable interpretation of the request.
@@ -25,20 +22,3 @@ SOURCE RULES
 \`\`\`ts
 ${artworkApiDefinition}
 \`\`\``
-
-export const layer = Layer.effectDiscard(
-  SystemContextRegistry.Service.use((registry) =>
-    registry.register({
-      key: SystemContext.Key.make("fieldart/instructions"),
-      load: Effect.succeed(
-        SystemContext.make({
-          key: SystemContext.Key.make("fieldart/instructions"),
-          codec: Schema.toCodecJson(Schema.String),
-          load: Effect.succeed(instructions),
-          baseline: String,
-          update: (_previous, current) => current,
-        }),
-      ),
-    }),
-  ),
-)
