@@ -8,7 +8,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "allowImportingTsExtensions": true,
-    "types": ["bun", "@cloudflare/workers-types"]
+    "types": ["bun"]
   },
   "include": ["src/**/*.ts", "scripts/**/*.ts"]
 }

@@ -1,10 +1,10 @@
 export const inferenceConfig = {
-  method: "zen" as "zen" | "chatgpt",
+  method: process.env.FIELDART_INFERENCE === "chatgpt" ? "chatgpt" as const : "zen" as const,
   zen: {
-    model: "north-mini-code-free",
+    model: process.env.FIELDART_ZEN_MODEL ?? "north-mini-code-free",
   },
   chatgpt: {
-    model: "gpt-5.5",
+    model: process.env.FIELDART_CHATGPT_MODEL ?? "gpt-5.5",
   },
 } as const
 

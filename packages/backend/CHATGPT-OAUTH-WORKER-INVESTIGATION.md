@@ -1,5 +1,7 @@
 # ChatGPT OAuth From Cloudflare Workers
 
+> Historical investigation. FieldArt now runs as a native Bun service on exe.dev; the Durable Object and `workerd` implementation described below has been removed.
+
 ## Goal
 
 Use a user's ChatGPT/Codex subscription from FieldArt by:

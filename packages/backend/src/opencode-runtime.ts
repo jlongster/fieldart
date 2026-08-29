@@ -3,7 +3,6 @@ import { Auth, LLMClient, Model } from "@opencode-ai/llm"
 import { RequestExecutor } from "@opencode-ai/llm/route"
 import * as OpenAICompatibleChat from "@opencode-ai/llm/protocols/openai-compatible-chat"
 import * as OpenAIResponses from "@opencode-ai/llm/protocols/openai-responses"
-import { FetchHttpClient } from "effect/unstable/http"
 import { EventV2 } from "@opencode-ai/core/event"
 import { PermissionV2 } from "@opencode-ai/core/permission"
 import { SessionV2 } from "@opencode-ai/core/session"
@@ -27,28 +26,11 @@ import { NoopToolOutputStore } from "./noop-tool-output-store"
 import { SimpleProject, workspaceDirectory } from "./simple-project"
 import * as OpenCodeDatabase from "./database/opencode-database"
 import { ChatGPTCredentialManager } from "./auth/chatgpt-credential"
-import { ChatGPTCloudflareCookies } from "./auth/chatgpt-cloudflare-cookies"
 import { inferenceConfig } from "./inference-config"
 import { ArtworkTools } from "./artwork-tools"
 import * as FieldArtSystemContext from "./fieldart-system-context"
 
-const client = (storage: DurableObjectStorage) => {
-  if (inferenceConfig.method === "zen") {
-    return LLMClient.layer.pipe(Layer.provide(RequestExecutor.defaultLayer))
-  }
-  const cookies = new ChatGPTCloudflareCookies(storage)
-  const cookieFetch = Object.assign(
-    async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-      const url = input instanceof Request ? input.url : input.toString()
-      return url.startsWith("https://chatgpt.com/") ? cookies.fetch(url, init) : fetch(input, init)
-    },
-    { preconnect: fetch.preconnect },
-  ) satisfies typeof fetch
-  const executor = RequestExecutor.defaultLayer.pipe(
-    Layer.provide(Layer.succeed(FetchHttpClient.Fetch, cookieFetch)),
-  )
-  return LLMClient.layer.pipe(Layer.provide(executor))
-}
+const client = LLMClient.layer.pipe(Layer.provide(RequestExecutor.defaultLayer))
 
 const permission = Layer.succeed(
   PermissionV2.Service,
@@ -62,8 +44,8 @@ const permission = Layer.succeed(
   }),
 )
 
-export const layer = (storage: DurableObjectStorage, secret: string, executeTool: ArtworkTools.Execute) => {
-  const database = OpenCodeDatabase.layer(storage)
+export const layer = (filename: string, chatgptCredentials: ChatGPTCredentialManager, executeTool: ArtworkTools.Execute) => {
+  const database = OpenCodeDatabase.layer(filename)
   const events = EventV2.layer.pipe(Layer.provide(database))
   const projector = SessionProjector.layer.pipe(Layer.provide(events), Layer.provide(database))
   const store = SessionStore.layer.pipe(Layer.provide(database))
@@ -74,7 +56,6 @@ export const layer = (storage: DurableObjectStorage, secret: string, executeTool
     Layer.provide(applicationTools),
     Layer.provide(NoopToolOutputStore),
   )
-  const chatgptCredentials = new ChatGPTCredentialManager(storage, secret)
   const modelResolver = SessionRunnerModel.layerWith((session) => {
     if (inferenceConfig.method === "zen") {
       return Effect.succeed(
@@ -135,7 +116,7 @@ export const layer = (storage: DurableObjectStorage, secret: string, executeTool
     Layer.provide(database),
     Layer.provide(store),
     Layer.provide(events),
-    Layer.provide(client(storage)),
+    Layer.provide(client),
     Layer.provide(registry),
     Layer.provide(modelResolver),
     Layer.provide(systemContext),
@@ -165,8 +146,8 @@ export const layer = (storage: DurableObjectStorage, secret: string, executeTool
 }
 
 export type Runtime = ManagedRuntime.ManagedRuntime<SessionV2.Service | EventV2.Service | ToolRegistry.Service, never>
-export const make = (storage: DurableObjectStorage, secret: string, executeTool: ArtworkTools.Execute): Runtime =>
-  ManagedRuntime.make(layer(storage, secret, executeTool) as any) as Runtime
+export const make = (filename: string, credentials: ChatGPTCredentialManager, executeTool: ArtworkTools.Execute): Runtime =>
+  ManagedRuntime.make(layer(filename, credentials, executeTool) as any) as Runtime
 
 export const runPrompt = (text: string, sessionID?: string) =>
   Effect.gen(function* () {

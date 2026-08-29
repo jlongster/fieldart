@@ -5,19 +5,18 @@ import { DatabaseMigration } from "@opencode-ai/core/database/migration"
 import schema from "@opencode-ai/core/database/schema.gen"
 import { migrations } from "@opencode-ai/core/database/migration.gen"
 import { Database } from "@opencode-ai/core/database/database"
-import * as DurableSqliteClient from "./durable-sqlite-client"
+import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient"
 
-export const layer = (storage: DurableObjectStorage) =>
+export const layer = (filename: string) =>
   Layer.effect(
     Database.Service,
     Effect.gen(function* () {
       const db = yield* EffectDrizzleSqlite.makeWithDefaults()
-      ;(db as any).transaction = (callback: (tx: any) => Effect.Effect<any, any, any>, _config?: unknown) =>
-        DurableSqliteClient.runTransaction(storage, callback(db as any))
-      const tables = yield* db.all<{ name: string }>(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND substr(name, 1, 2) <> '__' AND lower(substr(name, 1, 4)) <> '_cf_'",
+      yield* db.run("PRAGMA busy_timeout = 5000")
+      const initialized = yield* db.all<{ name: string }>(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'migration'",
       )
-      if (tables.length === 0) {
+      if (initialized.length === 0) {
         yield* db.transaction((tx: any) =>
           Effect.gen(function* () {
             yield* schema.up(tx)
@@ -32,4 +31,4 @@ export const layer = (storage: DurableObjectStorage) =>
       }
       return Database.Service.of({ db })
     }).pipe(Effect.orDie),
-  ).pipe(Layer.provide(DurableSqliteClient.layer(storage)))
+  ).pipe(Layer.provide(SqliteClient.layer({ filename })))

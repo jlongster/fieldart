@@ -1,5 +1,6 @@
 import { accountID, clientID, type Tokens } from "./chatgpt"
 import { decrypt, encrypt } from "./crypto"
+import type { CredentialStorage } from "../database/user-storage"
 
 export type ChatGPTCredential = {
   type: "oauth"
@@ -13,17 +14,17 @@ export type ChatGPTCredential = {
 export class ChatGPTCredentialManager {
   private refreshing?: Promise<ChatGPTCredential>
 
-  constructor(private readonly storage: DurableObjectStorage, private readonly secret: string) {}
+  constructor(private readonly storage: CredentialStorage, private readonly secret: string) {}
 
   async current() {
-    const encrypted = await this.storage.get<string>("chatgpt-credential")
+    const encrypted = await this.storage.getCredential()
     if (!encrypted) throw new Error("Connect ChatGPT before sending a prompt")
     let credential = await decrypt<ChatGPTCredential>(this.secret, encrypted)
     if (!credential.accountID) {
       const value = accountID(credential.access)
       if (value) {
         credential = { ...credential, accountID: value }
-        await this.storage.put("chatgpt-credential", await encrypt(this.secret, credential))
+        await this.storage.putCredential(await encrypt(this.secret, credential))
       }
     }
     if (credential.expires > Date.now() + 60_000) return credential
@@ -37,7 +38,7 @@ export class ChatGPTCredentialManager {
       body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: credential.refresh, client_id: clientID }),
     })
     if (!response.ok) throw new Error(`ChatGPT token refresh failed: ${response.status}`)
-    const tokens = await response.json<Tokens>()
+    const tokens = await response.json() as Tokens
     const next: ChatGPTCredential = {
       ...credential,
       access: tokens.access_token,
@@ -45,7 +46,7 @@ export class ChatGPTCredentialManager {
       expires: Date.now() + (tokens.expires_in ?? 3600) * 1000,
       accountID: accountID(tokens.id_token, tokens.access_token) ?? credential.accountID,
     }
-    await this.storage.put("chatgpt-credential", await encrypt(this.secret, next))
+    await this.storage.putCredential(await encrypt(this.secret, next))
     return next
   }
 }

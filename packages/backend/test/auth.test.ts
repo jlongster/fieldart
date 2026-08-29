@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it } from "bun:test"
 import { createSession, userKey, verifySession } from "../src/auth/crypto"
 
 describe("FieldArt authentication", () => {

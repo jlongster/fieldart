@@ -1,7 +1,7 @@
 import { lstat, mkdir, rm, symlink } from "node:fs/promises"
 import path from "node:path"
 
-const opencodeRoot = process.env.OPENCODE_ROOT ?? path.resolve(import.meta.dir, "../../../../opencode")
+const opencodeRoot = process.env.OPENCODE_ROOT ?? path.resolve(import.meta.dir, "../.opencode")
 const scope = path.resolve(import.meta.dir, "../node_modules/@opencode-ai")
 
 await mkdir(scope, { recursive: true })

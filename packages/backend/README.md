@@ -1,196 +1,113 @@
 # FieldArt Backend
 
-FieldArt embeds OpenCode's V2 session runtime in a Cloudflare Worker, with one SQLite-backed Durable Object per user. Users authenticate through ChatGPT device OAuth, and the included `chat.html` page exercises the complete local flow.
+FieldArt runs as one native Bun service. It serves the API, production frontend, and conversation WebSockets. Each user has a persistent SQLite database under `FIELDART_DATA_DIR/users`; active OpenCode runtimes and sockets live in the Bun process.
 
-## Prerequisites
+## Local Setup
 
-- [Bun](https://bun.sh/)
-- A local OpenCode checkout at `~/projects/opencode`
-- A ChatGPT account with Codex access
-- ChatGPT device-code authorization enabled in ChatGPT Security Settings
-
-The OpenCode checkout should use the `workerd` branch containing the Worker compatibility fixes.
+Requirements: Bun and Git.
 
 ```sh
-cd ~/projects/opencode
-git switch workerd
-```
-
-## Install
-
-```sh
-cd ~/projects/fieldart
 bun install
-bun run --cwd packages/backend link:opencode
+bun run setup:opencode
+cp packages/backend/.dev.vars.example packages/backend/.env
 ```
 
-`link:opencode` creates direct symlinks from this project's `node_modules/@opencode-ai` directory to:
-
-```text
-~/projects/opencode/packages/core
-~/projects/opencode/packages/llm
-~/projects/opencode/packages/effect-drizzle-sqlite
-```
-
-To use a different checkout:
-
-```sh
-OPENCODE_ROOT=/path/to/opencode bun run link:opencode
-```
-
-## Configure Local Secrets
-
-Create `.dev.vars`:
-
-```sh
-cp .dev.vars.example .dev.vars
-```
-
-Generate a development secret:
+Generate and place a stable secret of at least 32 characters in `.env`:
 
 ```sh
 openssl rand -base64 32
 ```
 
-Place it in `.dev.vars`:
-
-```env
-FIELDART_SECRET=<generated value>
-```
-
-Keep this value stable. Changing it invalidates existing FieldArt sessions and makes stored OAuth credentials undecryptable.
-
-`.dev.vars` is ignored by Git.
-
-## Start FieldArt
+Start the Vite frontend and Bun backend:
 
 ```sh
 bun run dev
 ```
 
-This starts both the Vite frontend and the Cloudflare Worker. The frontend is available at `http://localhost:44100`, and Wrangler starts the Worker at:
+The frontend is at `http://localhost:5176`. Vite proxies `/api`, `/health`, and WebSockets to the backend at `http://localhost:8787`.
 
-```text
-http://localhost:8787
+## Configuration
+
+```env
+FIELDART_SECRET=<stable-random-secret>
+FIELDART_INFERENCE=zen
+FIELDART_ZEN_MODEL=north-mini-code-free
+FIELDART_CHATGPT_MODEL=gpt-5.5
+FIELDART_DATA_DIR=./data
+FIELDART_BACKUP_DIR=./data/backups
+FIELDART_BACKUP_RETENTION=28
+FIELDART_RUNTIME_IDLE_MS=900000
+PORT=8787
+HOST=0.0.0.0
 ```
 
-Verify it:
+Set `FIELDART_INFERENCE=chatgpt` to require ChatGPT device authentication. Changing `FIELDART_SECRET` invalidates sessions and makes existing encrypted OAuth credentials unreadable.
+
+## Validation
 
 ```sh
+bun run typecheck
+bun run test
+bun run build
+```
+
+## Persistence And Restarts
+
+OpenCode sessions, events, and encrypted credentials persist in SQLite. A process or VM restart disconnects WebSockets and interrupts active prompts, but the frontend reconnects automatically and replays stored events. In-progress OAuth device attempts must be restarted.
+
+Cloudflare Durable Object state is not imported automatically. This deployment starts with native SQLite databases; migrate any valuable Worker-era state before switching traffic.
+
+Create an online SQLite backup with:
+
+```sh
+bun run --cwd packages/backend backup
+```
+
+The supplied systemd timer runs this every six hours and retains 28 snapshots by default. `FIELDART_BACKUP_DIR` should point to storage that is copied off the VM; the persistent exe.dev disk is not itself a backup.
+
+## exe.dev Deployment
+
+On a fresh VM, create a dedicated user and install the application at `/opt/fieldart`:
+
+```sh
+sudo useradd --create-home --shell /bin/bash fieldart
+sudo mkdir -p /opt/fieldart /var/lib/fieldart /var/backups/fieldart
+sudo chown -R fieldart:fieldart /opt/fieldart /var/lib/fieldart /var/backups/fieldart
+sudo -u fieldart bash -lc 'curl -fsSL https://bun.sh/install | bash'
+sudo -u fieldart git clone <repository-url> /opt/fieldart
+sudo -u fieldart bash -lc 'cd /opt/fieldart && ~/.bun/bin/bun install --frozen-lockfile && ~/.bun/bin/bun run setup:opencode && ~/.bun/bin/bun run build'
+```
+
+Create `/etc/fieldart.env`:
+
+```env
+FIELDART_SECRET=<stable-random-secret>
+FIELDART_INFERENCE=zen
+FIELDART_DATA_DIR=/var/lib/fieldart
+FIELDART_BACKUP_DIR=/var/backups/fieldart
+FIELDART_BACKUP_RETENTION=28
+PORT=8787
+HOST=0.0.0.0
+```
+
+Install and start the supplied units:
+
+```sh
+sudo cp deploy/fieldart.service deploy/fieldart-backup.service deploy/fieldart-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now fieldart.service fieldart-backup.timer
 curl http://localhost:8787/health
 ```
 
-Expected response:
-
-```json
-{"ok":true}
-```
-
-Leave this terminal running while using the chat page.
-
-## Open The Chat UI
-
-From another terminal:
+Configure the exe.dev proxy from your local machine:
 
 ```sh
-open chat.html
+ssh exe.dev share port <vm-name> 8787
+ssh exe.dev share set-public <vm-name>
 ```
 
-Or open `chat.html` directly from Finder or your browser.
+exe.dev terminates TLS and supports the WebSocket upgrade, so no nginx or Caddy layer is required.
 
-The page defaults to:
+## OpenCode Dependency
 
-```text
-http://localhost:8787
-```
-
-## Connect ChatGPT
-
-1. Click **Connect ChatGPT**.
-2. Click the displayed ChatGPT link.
-3. Enter the one-time device code.
-4. Return to `chat.html` and wait for the status to become **Connected**.
-5. Send a prompt.
-
-If ChatGPT says device authorization is disabled:
-
-1. Open ChatGPT Settings.
-2. Go to Security.
-3. Enable device-code authorization for Codex.
-4. Start the FieldArt connection again.
-
-The FieldArt session is stored in browser `localStorage` for the standalone `file://` UI. Refreshing the page checks the saved session with the backend and restores the connected state.
-
-## Debugging
-
-Expand **Last response** below the prompt box to inspect the raw response. Use **Copy** to copy the full value.
-
-The **Probe Endpoints** button tests the known OpenAI/ChatGPT model endpoints with the authenticated user credential and writes the results to **Last response**.
-
-Probe response bodies are also printed in the `bun run dev` terminal.
-
-## Validation Commands
-
-Typecheck:
-
-```sh
-bun run --cwd packages/backend typecheck
-```
-
-Run focused authentication tests:
-
-```sh
-bun run --cwd packages/backend test -- test/auth.test.ts
-```
-
-Validate the Worker bundle:
-
-```sh
-bun run --cwd packages/backend deploy:dry-run
-```
-
-Regenerate Cloudflare binding types after changing `wrangler.jsonc`:
-
-```sh
-bun run --cwd packages/backend types
-```
-
-## Reset Local State
-
-Wrangler stores local Durable Object databases under:
-
-```text
-.wrangler/state/
-```
-
-To reset all local users, OAuth attempts, sessions, and credentials:
-
-```sh
-rm -rf .wrangler/state
-```
-
-Stop `bun run dev` before deleting local state.
-
-## Current Limitation
-
-ChatGPT OAuth, token verification, credential storage, refresh, identity-derived Durable Object routing, OpenCode session creation, and the OpenCode V2 runner all work.
-
-Model requests from `workerd` to:
-
-```text
-https://chatgpt.com/backend-api/codex/responses
-```
-
-currently receive an HTML HTTP 403 page from the Cloudflare WAF in front of ChatGPT. The implementation matches the official Codex headers and maintains the same allowlisted Cloudflare infrastructure cookies, but the `workerd` transport remains blocked.
-
-See [`CHATGPT-OAUTH-WORKER-INVESTIGATION.md`](./CHATGPT-OAUTH-WORKER-INVESTIGATION.md) for the full investigation and attempted fixes.
-
-## Production Secret
-
-Before deployment, set the production root secret:
-
-```sh
-bunx wrangler secret put FIELDART_SECRET
-```
-
-Do not reuse the development secret in production.
+`bun run setup:opencode` fetches a pinned OpenCode revision into `packages/backend/.opencode`, installs its dependencies, and links the three unpublished packages used by FieldArt. Set `OPENCODE_ROOT` to use an existing checkout instead.
