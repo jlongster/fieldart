@@ -6,13 +6,14 @@ const maxSteps = 24
 const fileRequestTimeoutMs = 30_000
 
 interface ToolCall {
-  name?: string
-  arguments?: unknown
+  id: string
+  name: string
+  arguments: unknown
 }
 
 interface ModelResult {
   response?: string
-  tool_calls?: ToolCall[]
+  tool_calls?: unknown
 }
 
 interface PendingFile {
@@ -124,14 +125,22 @@ export class ArtworkSession {
       if (this.aborted) return
       let result = await this.runModel(messages)
       if (this.aborted) return
-      let calls = Array.isArray(result.tool_calls) ? result.tool_calls : []
+      let calls = normalizeToolCalls(result.tool_calls)
       if (calls.length === 0) {
         let answer = result.response ?? ""
         this.emit("conversation.text", { sessionID, assistantMessageID, textID: newID("txt"), text: answer })
         this.pushHistory(messages, { role: "assistant", content: answer })
         return
       }
-      this.pushHistory(messages, { role: "assistant", content: result.response ?? "", tool_calls: calls })
+      this.pushHistory(messages, {
+        role: "assistant",
+        content: result.response ?? "",
+        tool_calls: calls.map((call) => ({
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {}) },
+        })),
+      })
       for (let call of calls) {
         if (this.aborted) return
         await this.runTool(sessionID, assistantMessageID, messages, call)
@@ -141,15 +150,15 @@ export class ArtworkSession {
   }
 
   private async runTool(sessionID: string, assistantMessageID: string, messages: Record<string, unknown>[], call: ToolCall) {
-    let callID = newID("call")
-    let name = typeof call.name === "string" ? call.name : "tool"
+    let callID = call.id
+    let toolMessage = (content: string) => ({ role: "tool", tool_call_id: call.id, name: call.name, content })
     let request: FileRequest
     try {
       request = parseToolCall(call.name, call.arguments)
     } catch (error) {
       let message = error instanceof Error ? error.message : "Invalid tool call"
-      this.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: name, error: message })
-      this.pushHistory(messages, { role: "tool", name, content: `Error: ${message}` })
+      this.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: call.name, error: message })
+      this.pushHistory(messages, toolMessage(`Error: ${message}`))
       return
     }
     this.emit("conversation.tool.called", { sessionID, assistantMessageID, callID, tool: request.type, input: request })
@@ -157,11 +166,11 @@ export class ArtworkSession {
       let result = await this.requestFile(request)
       let content = toolResultText(request, result)
       this.emit("conversation.tool.success", { sessionID, assistantMessageID, callID, content, structured: result })
-      this.pushHistory(messages, { role: "tool", name, content })
+      this.pushHistory(messages, toolMessage(content))
     } catch (error) {
       let message = error instanceof Error ? error.message : "Artwork tool failed"
       this.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: request.type, error: message })
-      this.pushHistory(messages, { role: "tool", name, content: `Error: ${message}` })
+      this.pushHistory(messages, toolMessage(`Error: ${message}`))
     }
   }
 
@@ -221,6 +230,23 @@ export class ArtworkSession {
     messages.push(message)
     this.state.storage.sql.exec("INSERT INTO history (message) VALUES (?)", JSON.stringify(message))
   }
+}
+
+/** Accept tool calls in either the OpenAI shape or the legacy Workers AI shape. */
+function normalizeToolCalls(value: unknown): ToolCall[] {
+  if (!Array.isArray(value)) return []
+  let calls: ToolCall[] = []
+  for (let item of value) {
+    if (!isRecord(item)) continue
+    let fn = isRecord(item.function) ? item.function : item
+    if (typeof fn.name !== "string") continue
+    calls.push({
+      id: typeof item.id === "string" && item.id.length > 0 ? item.id : newID("call"),
+      name: fn.name,
+      arguments: fn.arguments,
+    })
+  }
+  return calls
 }
 
 function newID(prefix: string) {
