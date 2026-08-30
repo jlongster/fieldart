@@ -32,6 +32,7 @@ export async function runAgent(deps: AgentDeps, sessionID: string, messages: Mes
   }
   let assistantMessageID = newID("msg")
   deps.emit("conversation.assistant", { sessionID, assistantMessageID })
+  let emptyTurns = 0
   for (let step = 0; step < maxSteps; step++) {
     if (deps.isAborted()) return
     let textID = newID("txt")
@@ -39,6 +40,9 @@ export async function runAgent(deps: AgentDeps, sessionID: string, messages: Mes
       deps.emit("conversation.text.delta", { sessionID, assistantMessageID, textID, delta })
     })
     if (deps.isAborted()) return
+    // Completely empty responses are transient model flakes; retry before
+    // silently finishing the turn with nothing.
+    if (result.text.length === 0 && result.toolCalls.length === 0 && ++emptyTurns <= 2) continue
     if (result.text.length > 0) {
       deps.emit("conversation.text", { sessionID, assistantMessageID, textID, text: result.text })
     }

@@ -83,6 +83,21 @@ describe("runAgent", () => {
     ])
   })
 
+  test("retries empty model responses before finishing", async () => {
+    let { deps, events } = makeDeps(
+      [
+        { text: "", toolCalls: [] },
+        { text: "", toolCalls: [] },
+        { text: "Here is the plan.", toolCalls: [] },
+      ],
+      [],
+    )
+    await runAgent(deps, "ses_1", [{ role: "user", content: "do something" }])
+    let texts = events.filter((event) => event.type === "conversation.text")
+    expect(texts).toHaveLength(1)
+    expect(texts[0]?.properties.text).toBe("Here is the plan.")
+  })
+
   test("invalid tool calls fail without executing", async () => {
     let { deps, requests } = makeDeps(
       [

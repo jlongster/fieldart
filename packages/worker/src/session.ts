@@ -188,10 +188,17 @@ export class ArtworkSession {
   }
 
   /** Ask a connected browser to run a tool. Resolves to an outcome, never throws. */
-  private requestBrowser(request: ToolRequest): Promise<ToolOutcome> {
+  private async requestBrowser(request: ToolRequest): Promise<ToolOutcome> {
+    // The browser reconnects after transient socket drops; give it a grace
+    // period instead of failing the tool call instantly.
     let sockets = this.state.getWebSockets()
+    for (let waited = 0; sockets.length === 0 && waited < 20_000; waited += 500) {
+      if (this.aborted) return { ok: false, error: "The session was aborted" }
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      sockets = this.state.getWebSockets()
+    }
     if (sockets.length === 0) {
-      return Promise.resolve({ ok: false, error: "No browser is connected to apply artwork changes" })
+      return { ok: false, error: "No browser is connected to apply artwork changes" }
     }
     let id = newID("file")
     return new Promise<ToolOutcome>((resolve) => {

@@ -56,6 +56,7 @@ class WorkspaceController {
   private conversationReady?: Promise<void>
   private conversationSessionID?: string
   private conversationReconnect?: ReturnType<typeof setTimeout>
+  private conversationPingTimer?: ReturnType<typeof setInterval>
   private conversationList?: HTMLElement
   private conversationContent?: HTMLElement
   private conversationScrollObserver?: ResizeObserver
@@ -569,6 +570,13 @@ class WorkspaceController {
       socket.addEventListener('open', () => resolve(), { once: true })
       socket.addEventListener('error', () => reject(new Error('Could not connect to the artwork session')), { once: true })
     })
+    // Keepalive: proxies drop idle WebSockets during long model turns.
+    socket.addEventListener('open', () => {
+      clearInterval(this.conversationPingTimer)
+      this.conversationPingTimer = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send('ping')
+      }, 20_000)
+    }, { once: true })
     socket.addEventListener('message', (event) => {
       if (socket !== this.conversationSocket || typeof event.data !== 'string' || event.data === 'pong') return
       try {
@@ -606,8 +614,13 @@ class WorkspaceController {
       if (socket !== this.conversationSocket) return
       this.conversationSocket = undefined
       this.conversationReady = undefined
-      if (!workspaceStore.get(workspaceAtom).showConversation || this.conversationSessionID !== sessionID) return
-      updateWorkspace({ conversationStatus: 'Reconnecting…' })
+      clearInterval(this.conversationPingTimer)
+      this.conversationPingTimer = undefined
+      // Reconnect as long as this session is still the tab's session. The
+      // socket carries the tool RPC, so it must stay up even when the
+      // conversation panel is closed (for example during sidebar prompts).
+      if (this.conversationSessionID !== sessionID) return
+      if (workspaceStore.get(workspaceAtom).showConversation) updateWorkspace({ conversationStatus: 'Reconnecting…' })
       this.conversationReconnect = setTimeout(() => this.connectConversation(sessionID), 1_000)
     })
     return this.conversationReady
@@ -669,11 +682,13 @@ class WorkspaceController {
   private disconnectConversation() {
     clearTimeout(this.conversationReconnect)
     this.conversationReconnect = undefined
+    clearInterval(this.conversationPingTimer)
+    this.conversationPingTimer = undefined
     this.conversationSessionID = undefined
     let socket = this.conversationSocket
     this.conversationSocket = undefined
     this.conversationReady = undefined
-    socket?.close(1000, 'Conversation panel closed')
+    socket?.close(1000, 'Conversation closed')
   }
 
   async exportPng() {
