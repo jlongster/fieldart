@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option 01 · Gallery Wall</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Archivo:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ————————————————————————————————————————————
+     01 · GALLERY WALL
+     The artwork hangs on a warm plaster wall. Everything
+     else is a museum fitting: a placard, a rail, a docent.
+     Panels float by being *paper*, not glass — matte, thin,
+     lit from above with one soft contact shadow.
+     ———————————————————————————————————————————— */
+  :root {
+    --wall: #e8e4dc;
+    --wall-deep: #ddd8cd;
+    --paper: #f7f5ef;
+    --ink: #26241f;
+    --ink-soft: #6b675e;
+    --accent: #b3472e; /* muted vermillion, used once or twice only */
+    --hairline: rgba(38, 36, 31, 0.16);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background:
+      radial-gradient(120% 90% at 50% 0%, rgba(255,255,255,0.5), transparent 60%),
+      var(--wall);
+    color: var(--ink);
+    font-family: "Archivo", sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  .room { display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+
+  /* ——— the wall ——— */
+  .wall {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 7vh 6vw 12vh;
+  }
+
+  .frame {
+    position: relative;
+    height: min(76vh, 130vw);
+    aspect-ratio: 11 / 17;
+    background: var(--paper);
+    /* hangs, doesn't hover: one believable shadow */
+    box-shadow:
+      0 1px 0 rgba(255,255,255,0.8) inset,
+      0 18px 40px -18px rgba(38,36,31,0.45),
+      0 2px 6px rgba(38,36,31,0.12);
+  }
+  /* faint plate texture so the empty canvas reads as paper */
+  .frame::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(
+      0deg, transparent 0 34px, rgba(38,36,31,0.045) 34px 44px);
+    background-size: 100% 61%;
+    background-position: 8% 22%;
+    background-repeat: no-repeat;
+  }
+
+  /* ——— museum placard, floating left of the artwork ——— */
+  .placard {
+    position: absolute;
+    left: 5vw; bottom: 13vh;
+    width: 208px;
+    background: var(--paper);
+    padding: 18px 20px 16px;
+    box-shadow: 0 10px 24px -14px rgba(38,36,31,0.5);
+  }
+  .placard h1 {
+    font-family: "EB Garamond", serif;
+    font-weight: 500;
+    font-size: 21px;
+    letter-spacing: 0.01em;
+    margin-bottom: 2px;
+  }
+  .placard .study { font-family: "EB Garamond", serif; font-style: italic; color: var(--ink-soft); font-size: 14px; }
+  .placard .medium {
+    margin-top: 12px; padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink-soft); line-height: 1.9;
+  }
+  .placard .actions { margin-top: 12px; display: flex; gap: 14px; }
+  .placard .actions a {
+    color: var(--ink); text-decoration: none; font-size: 11px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    border-bottom: 1px solid var(--ink);
+    padding-bottom: 1px;
+  }
+  .placard .actions a.quiet { color: var(--ink-soft); border-bottom-color: var(--hairline); }
+
+  /* ——— parameter rail: a thin brass-rail strip under the artwork ——— */
+  .rail {
+    position: absolute;
+    left: 50%; bottom: 4.5vh; transform: translateX(-50%);
+    display: flex; align-items: stretch;
+    background: var(--paper);
+    box-shadow: 0 12px 28px -16px rgba(38,36,31,0.55);
+  }
+  .rail .cell {
+    padding: 10px 18px 9px;
+    border-right: 1px solid var(--hairline);
+    cursor: ns-resize;
+  }
+  .rail .cell:last-child { border-right: 0; }
+  .rail label {
+    display: block; font-size: 9.5px; letter-spacing: 0.13em;
+    text-transform: uppercase; color: var(--ink-soft); margin-bottom: 3px;
+  }
+  .rail output {
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+  }
+  .rail .cell:hover output { color: var(--accent); }
+  .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 50%;
+    vertical-align: -1px; margin-right: 6px; border: 1px solid var(--hairline); }
+
+  /* ——— docent: the conversation as a narrow column, not a chat app ——— */
+  .docent {
+    position: relative;
+    border-left: 1px solid var(--hairline);
+    background: linear-gradient(180deg, rgba(247,245,239,0.6), rgba(247,245,239,0.9));
+    display: flex; flex-direction: column;
+    padding: 6vh 30px 26px;
+  }
+  .docent header {
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--ink-soft); margin-bottom: 26px;
+    display: flex; justify-content: space-between;
+  }
+  .docent header a { color: var(--ink-soft); text-decoration: none; }
+  .thread { flex: 1; overflow: hidden auto; display: flex; flex-direction: column; gap: 22px; }
+
+  .you { font-family: "EB Garamond", serif; font-style: italic; font-size: 16px; line-height: 1.5; }
+  .you::before { content: "— "; color: var(--accent); }
+
+  .work {
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--ink-soft);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .work i { width: 22px; height: 1px; background: var(--hairline); }
+
+  .reply { font-size: 13px; line-height: 1.65; color: var(--ink); max-width: 34ch; }
+
+  .ask { margin-top: 22px; border-top: 1px solid var(--hairline); padding-top: 16px; }
+  .ask textarea {
+    width: 100%; border: 0; background: transparent; resize: none;
+    font-family: "EB Garamond", serif; font-style: italic; font-size: 16px;
+    color: var(--ink); outline: none;
+  }
+  .ask textarea::placeholder { color: var(--ink-soft); opacity: 0.6; }
+  .ask .hint { font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-soft); margin-top: 8px; }
+</style>
+</head>
+<body>
+  <div class="room">
+    <div class="wall">
+      <div class="placard">
+        <h1>Gaussian Density</h1>
+        <div class="study">Study No. 04</div>
+        <div class="medium">Stipple on paper<br>3300 × 5100 · sRGB</div>
+        <div class="actions">
+          <a href="#">Export</a>
+          <a href="#" class="quiet">New seed</a>
+          <a href="#" class="quiet">Code</a>
+        </div>
+      </div>
+
+      <div class="frame"></div>
+
+      <div class="rail">
+        <div class="cell"><label>Bars</label><output>15</output></div>
+        <div class="cell"><label>Width</label><output>0.70</output></div>
+        <div class="cell"><label>Fade</label><output>0.18</output></div>
+        <div class="cell"><label>Density</label><output>10.0</output></div>
+        <div class="cell"><label>Dot</label><output>1.00</output></div>
+        <div class="cell"><label>Ink</label><output><span class="swatch" style="background:#26241f"></span>20%</output></div>
+        <div class="cell"><label>Paper</label><output><span class="swatch" style="background:#f2ecda"></span>95%</output></div>
+      </div>
+    </div>
+
+    <aside class="docent">
+      <header><span>Conversation</span><a href="#">Reset</a></header>
+      <div class="thread">
+        <p class="you">Make the ink a warm orange</p>
+        <p class="work"><i></i>set parameters · foreground</p>
+        <p class="reply">Shifted the ink to a warm orange — oklch 70% 0.19 55. Density and structure are untouched; the stipple simply prints warmer.</p>
+        <p class="you">More bars, and let them breathe</p>
+        <p class="work"><i></i>set parameters · barCount, barHeight</p>
+        <p class="reply">Twenty-one bars now, each slightly shallower, so the page keeps its air between the bands.</p>
+      </div>
+      <div class="ask">
+        <textarea rows="2" placeholder="Ask for a change…"></textarea>
+        <div class="hint">Shift + Enter to apply</div>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

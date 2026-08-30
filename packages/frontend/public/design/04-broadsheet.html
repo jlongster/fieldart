@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option 04 · Broadsheet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Archivo+Narrow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ————————————————————————————————————————————
+     04 · BROADSHEET
+     An art-review page. The image is the story; the type
+     is set like print — columns, dotted leaders, rules.
+     Panels don't float; they're *set* on the page, which
+     paradoxically feels lighter than any glass card.
+     ———————————————————————————————————————————— */
+  :root {
+    --newsprint: #faf7f0;
+    --ink: #191713;
+    --grey: #6e6a60;
+    --rule: #191713;
+    --hair: rgba(25,23,19,0.18);
+    --masthead-red: #8e1f12;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--newsprint);
+    color: var(--ink);
+    font-family: "Newsreader", serif;
+    overflow: hidden;
+  }
+
+  .page {
+    height: 100vh;
+    padding: 26px 36px 24px;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: 18px;
+  }
+
+  /* ——— masthead ——— */
+  .masthead {
+    display: flex; align-items: baseline; justify-content: space-between;
+    border-bottom: 2px solid var(--rule);
+    padding-bottom: 10px;
+  }
+  .masthead .brand {
+    font-family: "Archivo Narrow", sans-serif; font-weight: 500;
+    letter-spacing: 0.3em; text-transform: uppercase; font-size: 12px;
+  }
+  .masthead .brand em { color: var(--masthead-red); font-style: normal; }
+  .masthead .issue {
+    font-family: "Archivo Narrow", sans-serif; font-size: 11px;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--grey);
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+    gap: 34px;
+    min-height: 0;
+  }
+
+  /* ——— the picture, dominating the left ——— */
+  .picture { position: relative; display: grid; place-items: start center; min-height: 0; }
+  .plate {
+    height: 100%;
+    max-height: calc(100vh - 130px);
+    aspect-ratio: 11 / 17;
+    background: #f0ead9;
+    outline: 1px solid var(--hair);
+  }
+  .plate::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(0deg, transparent 0 30px, rgba(25,23,19,0.05) 30px 40px);
+    background-size: 100% 58%; background-position: 12% 22%; background-repeat: no-repeat;
+  }
+  .credit {
+    position: absolute; left: calc(50% + 2px); bottom: -2px; transform: translateX(-50%) ;
+    width: max-content;
+    font-family: "Archivo Narrow", sans-serif; font-size: 10px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--grey);
+  }
+
+  /* ——— the column ——— */
+  .column { display: flex; flex-direction: column; min-height: 0; }
+  .kicker {
+    font-family: "Archivo Narrow", sans-serif; font-size: 11px; font-weight: 500;
+    letter-spacing: 0.22em; text-transform: uppercase; color: var(--masthead-red);
+  }
+  h1 {
+    font-weight: 500; font-size: clamp(30px, 3.4vw, 44px); line-height: 1.02;
+    letter-spacing: -0.01em; margin: 8px 0 10px;
+  }
+  .dek { font-style: italic; font-size: 16px; color: var(--grey); line-height: 1.45; margin-bottom: 18px; }
+
+  /* parameters as a classified table with dotted leaders */
+  .specs { border-top: 1px solid var(--rule); padding-top: 6px; margin-bottom: 20px; }
+  .specs .spec {
+    display: flex; align-items: baseline; gap: 8px;
+    font-size: 14px; padding: 4.5px 0; cursor: ns-resize;
+  }
+  .specs .spec label {
+    font-family: "Archivo Narrow", sans-serif; font-size: 11px; font-weight: 500;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--grey);
+  }
+  .specs .leader { flex: 1; border-bottom: 1px dotted var(--hair); transform: translateY(-3px); }
+  .specs output { font-variant-numeric: tabular-nums; font-size: 14.5px; }
+  .specs .spec:hover output { color: var(--masthead-red); }
+  .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; outline: 1px solid var(--hair); vertical-align: 0; }
+
+  /* the correspondence */
+  .corr { flex: 1; min-height: 0; overflow: hidden auto; border-top: 1px solid var(--rule); padding-top: 14px; }
+  .corr .head {
+    font-family: "Archivo Narrow", sans-serif; font-size: 11px; font-weight: 500;
+    letter-spacing: 0.22em; text-transform: uppercase; margin-bottom: 14px;
+  }
+  .exchange { margin-bottom: 18px; }
+  .exchange .q {
+    font-size: 17px; font-style: italic; line-height: 1.4;
+  }
+  .exchange .q::first-letter { color: var(--masthead-red); }
+  .exchange .op {
+    font-family: "Archivo Narrow", sans-serif; font-size: 10.5px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--grey);
+    margin: 6px 0 4px;
+  }
+  .exchange .a { font-size: 14px; line-height: 1.55; }
+
+  .wire {
+    border-top: 2px solid var(--rule); padding-top: 12px; margin-top: 8px;
+  }
+  .wire textarea {
+    width: 100%; border: 0; background: transparent; outline: none; resize: none;
+    font-family: "Newsreader", serif; font-style: italic; font-size: 17px; color: var(--ink);
+  }
+  .wire textarea::placeholder { color: var(--grey); opacity: 0.7; }
+  .wire .send {
+    display: flex; justify-content: space-between; align-items: center; margin-top: 6px;
+    font-family: "Archivo Narrow", sans-serif; font-size: 10.5px;
+    letter-spacing: 0.14em; text-transform: uppercase; color: var(--grey);
+  }
+  .wire .send a { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--ink); }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="masthead">
+      <div class="brand">Field<em>art</em> Studies</div>
+      <div class="issue">No. 04 · Repeatable by seed · Aug 2026</div>
+    </header>
+
+    <div class="body">
+      <figure class="picture">
+        <div class="plate"></div>
+        <figcaption class="credit">Plate IV — stipple, 720 samples, 3300 × 5100</figcaption>
+      </figure>
+
+      <article class="column">
+        <div class="kicker">Study 04</div>
+        <h1>Gaussian Density</h1>
+        <p class="dek">Horizontal bands dissolve along a normal curve; ink gathers where the mathematics says it must.</p>
+
+        <div class="specs">
+          <div class="spec"><label>Bars</label><span class="leader"></span><output>15</output></div>
+          <div class="spec"><label>Bar width</label><span class="leader"></span><output>0.70</output></div>
+          <div class="spec"><label>Fade length</label><span class="leader"></span><output>0.18</output></div>
+          <div class="spec"><label>Peak density</label><span class="leader"></span><output>10.0</output></div>
+          <div class="spec"><label>Dot size</label><span class="leader"></span><output>1.00</output></div>
+          <div class="spec"><label>Ink</label><span class="leader"></span><output><span class="sw" style="background:#22201a"></span>oklch 20%</output></div>
+          <div class="spec"><label>Paper</label><span class="leader"></span><output><span class="sw" style="background:#f0ead9"></span>oklch 95%</output></div>
+        </div>
+
+        <div class="corr">
+          <div class="head">Correspondence</div>
+          <div class="exchange">
+            <div class="q">Make the ink a warm orange.</div>
+            <div class="op">Set · foreground → oklch(70% .19 55)</div>
+            <div class="a">Shifted the ink to a warm orange. Density and structure are unchanged; the stipple simply prints warmer.</div>
+          </div>
+          <div class="exchange">
+            <div class="q">More bars, and let them breathe.</div>
+            <div class="op">Set · barCount 21, barHeight .028</div>
+            <div class="a">Twenty-one shallower bands, so the page keeps its air between them.</div>
+          </div>
+        </div>
+
+        <div class="wire">
+          <textarea rows="2" placeholder="Dictate a revision…"></textarea>
+          <div class="send"><span>Shift + Enter to file</span><a href="#">Export plate</a></div>
+        </div>
+      </article>
+    </div>
+  </div>
+</body>
+</html>

@@ -65,6 +65,24 @@ describe("runAgent", () => {
     expect(String(toolRow?.content)).toContain("current source")
   })
 
+  test("successful screenshots inject the image as a user message", async () => {
+    let { deps, persisted } = makeDeps(
+      [
+        { text: "", toolCalls: [{ id: "call_1", name: "screenshot", arguments: {} }] },
+        { text: "Looks balanced.", toolCalls: [] },
+      ],
+      [{ ok: true, result: { message: "Screenshot captured", image: "data:image/jpeg;base64,abc", width: 100, height: 150 } }],
+    )
+    await runAgent(deps, "ses_1", [{ role: "user", content: "check it" }])
+
+    let imageMessage = persisted.find((message) => Array.isArray(message.content))
+    expect(imageMessage?.role).toBe("user")
+    expect(imageMessage?.content).toEqual([
+      { type: "text", text: "Screenshot of the current rendered artwork:" },
+      { type: "image_url", image_url: { url: "data:image/jpeg;base64,abc" } },
+    ])
+  })
+
   test("invalid tool calls fail without executing", async () => {
     let { deps, requests } = makeDeps(
       [

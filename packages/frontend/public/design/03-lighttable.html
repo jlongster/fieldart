@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option 03 · Light Table</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ————————————————————————————————————————————
+     03 · LIGHT TABLE
+     A darkened print studio; the sheet is the only lit
+     thing in the room. Panels are not panels at all —
+     they are bare text hanging in the dark, held together
+     by hairlines. Weightless because there is nothing
+     to weigh.
+     ———————————————————————————————————————————— */
+  :root {
+    --room: #191917;
+    --room-edge: #111110;
+    --sheet: #f2edda;
+    --chalk: #c9c5b8;
+    --dim: #7d7a6e;
+    --amber: #d99a3d;
+    --hair: rgba(201,197,184,0.18);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(90% 120% at 50% 42%, var(--room), var(--room-edge) 78%);
+    color: var(--chalk);
+    font-family: "Hanken Grotesk", sans-serif;
+    font-size: 13px;
+    font-weight: 300;
+    overflow: hidden;
+  }
+
+  .studio { position: relative; height: 100vh; }
+
+  /* ——— the lit sheet ——— */
+  .sheet {
+    position: absolute; left: 50%; top: 46%;
+    transform: translate(-50%, -50%);
+    height: min(78vh, 118vw);
+    aspect-ratio: 11 / 17;
+    background: var(--sheet);
+    box-shadow:
+      0 0 0 1px rgba(0,0,0,0.35),
+      0 0 90px 8px rgba(242,237,218,0.13),
+      0 30px 80px -30px rgba(0,0,0,0.9);
+  }
+  .sheet::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(0deg, transparent 0 32px, rgba(25,25,23,0.06) 32px 42px);
+    background-size: 100% 60%; background-position: 10% 23%; background-repeat: no-repeat;
+  }
+
+  /* ——— nameplate, top-left, bare text ——— */
+  .name {
+    position: absolute; top: 34px; left: 40px;
+  }
+  .name .kicker { font-family: "JetBrains Mono", monospace; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim); }
+  .name h1 { font-weight: 400; font-size: 22px; letter-spacing: 0.01em; color: #efece1; margin-top: 6px; }
+  .name .sub { font-size: 12px; color: var(--dim); margin-top: 4px; }
+  .name .sub b { color: var(--amber); font-weight: 400; }
+
+  /* ——— instruments column, right, hairline-ruled bare text ——— */
+  .instruments {
+    position: absolute; right: 44px; top: 50%; transform: translateY(-50%);
+    width: 190px;
+    font-family: "JetBrains Mono", monospace;
+  }
+  .instruments .head {
+    font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--dim);
+    padding-bottom: 10px; border-bottom: 1px solid var(--hair); margin-bottom: 4px;
+  }
+  .dial {
+    display: flex; justify-content: space-between; align-items: baseline;
+    padding: 9px 0 8px; border-bottom: 1px solid var(--hair);
+    cursor: ns-resize;
+  }
+  .dial label { font-size: 10px; letter-spacing: 0.06em; color: var(--dim); text-transform: lowercase; }
+  .dial output { font-size: 12px; color: var(--chalk); font-variant-numeric: tabular-nums; }
+  .dial:hover label { color: var(--amber); }
+  .dial:hover output { color: #fff; }
+  .dial .chip { display: inline-block; width: 9px; height: 9px; margin-right: 6px; vertical-align: 0; }
+  .instruments .verbs { margin-top: 16px; display: flex; gap: 16px; }
+  .instruments .verbs a {
+    color: var(--dim); text-decoration: none; font-size: 10px;
+    letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .instruments .verbs a:hover { color: var(--amber); }
+
+  /* ——— the voice: conversation as captions under the light ——— */
+  .voice {
+    position: absolute; left: 40px; bottom: 116px; width: 300px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .voice .you {
+    color: #efece1; font-size: 15px; font-weight: 400; line-height: 1.5;
+  }
+  .voice .op {
+    font-family: "JetBrains Mono", monospace; font-size: 10px;
+    color: var(--amber); letter-spacing: 0.08em;
+  }
+  .voice .op::before { content: "▸ "; }
+  .voice .them { color: var(--dim); font-size: 13px; line-height: 1.65; max-width: 32ch; }
+
+  /* ——— command line, bottom-left: a single glowing rule ——— */
+  .command {
+    position: absolute; left: 40px; bottom: 40px; width: 300px;
+  }
+  .command input {
+    width: 100%; background: transparent; border: 0; outline: none;
+    border-bottom: 1px solid var(--hair);
+    padding: 8px 0; color: #efece1;
+    font-family: "Hanken Grotesk", sans-serif; font-size: 15px; font-weight: 300;
+    caret-color: var(--amber);
+    transition: border-color 160ms;
+  }
+  .command input:focus { border-bottom-color: var(--amber); }
+  .command input::placeholder { color: var(--dim); }
+  .command .hint {
+    margin-top: 7px; font-family: "JetBrains Mono", monospace;
+    font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim);
+  }
+
+  /* plate caption bottom-right of the sheet */
+  .caption {
+    position: absolute; right: 44px; bottom: 40px;
+    font-family: "JetBrains Mono", monospace; font-size: 10px;
+    color: var(--dim); letter-spacing: 0.14em; text-transform: uppercase; text-align: right;
+    line-height: 2;
+  }
+</style>
+</head>
+<body>
+  <div class="studio">
+    <div class="name">
+      <div class="kicker">Fieldnote · Study 04</div>
+      <h1>Gaussian Density</h1>
+      <div class="sub">every seed repeatable · seed <b>fieldnote-001</b></div>
+    </div>
+
+    <div class="sheet"></div>
+
+    <aside class="instruments">
+      <div class="head">Instruments</div>
+      <div class="dial"><label>bars</label><output>15</output></div>
+      <div class="dial"><label>width</label><output>0.70</output></div>
+      <div class="dial"><label>height</label><output>0.034</output></div>
+      <div class="dial"><label>fade</label><output>0.18</output></div>
+      <div class="dial"><label>density</label><output>10.0</output></div>
+      <div class="dial"><label>dot</label><output>1.00</output></div>
+      <div class="dial"><label>ink</label><output><span class="chip" style="background:#35332b"></span>20%</output></div>
+      <div class="dial"><label>paper</label><output><span class="chip" style="background:#f2edda"></span>95%</output></div>
+      <div class="verbs"><a href="#">Export</a><a href="#">Reseed</a><a href="#">Code</a></div>
+    </aside>
+
+    <div class="voice">
+      <div class="you">Make the ink a warm orange</div>
+      <div class="op">set_parameters foreground</div>
+      <div class="them">Shifted the ink to a warm orange. Density and structure untouched — the stipple simply prints warmer.</div>
+    </div>
+
+    <div class="command">
+      <input placeholder="Ask for a change…">
+      <div class="hint">Enter to apply · esc to clear</div>
+    </div>
+
+    <div class="caption">plate iv<br>3300 × 5100 px</div>
+  </div>
+</body>
+</html>

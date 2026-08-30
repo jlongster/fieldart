@@ -167,7 +167,7 @@ export class ArtworkSession {
         let result = await this.env.AI.run(
           this.env.AI_MODEL,
           {
-            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            messages: [{ role: "system", content: systemPrompt }, ...stripStaleScreenshots(messages)],
             tools: artworkTools,
             max_tokens: 4096,
             stream: true,
@@ -239,12 +239,39 @@ function anchorText(preamble: string, source: string, parameters: Record<string,
 }
 
 /**
+ * Screenshots are large in image tokens and are replayed with every model
+ * call, so only the most recent one is sent; older ones become placeholders.
+ * The stored history keeps every image for event replay and future UI use.
+ */
+function stripStaleScreenshots(messages: Message[]): Message[] {
+  let lastImage = -1
+  for (let [index, message] of messages.entries()) {
+    if (isImageMessage(message)) lastImage = index
+  }
+  return messages.map((message, index) =>
+    isImageMessage(message) && index !== lastImage
+      ? { role: "user", content: "[An earlier screenshot was omitted. Take a new screenshot if you need to see the artwork.]" }
+      : message,
+  )
+}
+
+function isImageMessage(message: Message): boolean {
+  return (
+    message.role === "user" &&
+    Array.isArray(message.content) &&
+    message.content.some((part) => isRecord(part) && part.type === "image_url")
+  )
+}
+
+/**
  * Sessions may contain history rows written by earlier request formats.
- * Keep chat-completions rows, flatten Responses-format message items to plain
- * chat messages, and drop anything else (reasoning, function call items).
+ * Keep chat-completions rows (including image content-part messages), flatten
+ * Responses-format message items to plain chat messages, and drop anything
+ * else (reasoning, function call items).
  */
 function normalizeHistoryMessage(message: Message): Message | undefined {
   if (typeof message.role === "string" && (typeof message.content === "string" || Array.isArray(message.tool_calls))) return message
+  if (isImageMessage(message)) return message
   if (message.type === "message" && typeof message.role === "string" && Array.isArray(message.content)) {
     let text = message.content
       .flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : []))

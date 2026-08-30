@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option 02 · Field Notes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ————————————————————————————————————————————
+     02 · FIELD NOTES
+     A specimen pinned in a naturalist's notebook. Nothing
+     floats *above* the page — everything is annotation
+     around it: measured callouts, ruled margins, a dated
+     log. Feels drafted by hand, not rendered by software.
+     ———————————————————————————————————————————— */
+  :root {
+    --page: #f4f1e8;
+    --rule: #d8d2c2;
+    --graphite: #3a382f;
+    --pencil: #8a8574;
+    --blueprint: #2f5a8f;
+    --stamp: #a5522f;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: var(--page);
+    color: var(--graphite);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: 12px;
+    overflow: hidden;
+  }
+  /* faint ruled page */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image: repeating-linear-gradient(0deg, transparent 0 27px, rgba(47,90,143,0.07) 27px 28px);
+  }
+
+  .sheet {
+    height: 100vh;
+    display: grid;
+    grid-template-columns: 220px 1fr 300px;
+    gap: 0;
+  }
+
+  /* ——— left margin: identity + parameters as a measured list ——— */
+  .margin {
+    padding: 40px 24px 32px 32px;
+    border-right: 1px solid var(--rule);
+    display: flex; flex-direction: column;
+  }
+  .no { color: var(--pencil); font-size: 11px; letter-spacing: 0.08em; }
+  h1 {
+    font-family: "IBM Plex Mono", monospace;
+    font-weight: 500; font-size: 15px; text-transform: uppercase;
+    letter-spacing: 0.06em; margin: 6px 0 2px;
+  }
+  h1 .caret { color: var(--stamp); }
+  .date { color: var(--pencil); font-size: 11px; margin-bottom: 34px; }
+
+  .params { flex: 1; }
+  .param { padding: 7px 0; border-bottom: 1px dotted var(--rule); cursor: ns-resize; }
+  .param .row { display: flex; justify-content: space-between; align-items: baseline; }
+  .param label { font-size: 10.5px; text-transform: lowercase; color: var(--pencil); }
+  .param output { font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  .param .gauge { margin-top: 5px; height: 3px; position: relative; background: transparent; }
+  .param .gauge::before { content: ""; position: absolute; inset: 1px 0; border-bottom: 1px solid var(--rule); }
+  .param .gauge i {
+    position: absolute; top: -2px; bottom: -2px; width: 1px;
+    background: var(--blueprint);
+  }
+  .param:hover output { color: var(--blueprint); }
+  .inkline { display: flex; align-items: center; gap: 7px; }
+  .inkline b { width: 10px; height: 10px; border: 1px solid var(--graphite); font-weight: 400; }
+
+  .stamps { margin-top: 20px; display: flex; gap: 8px; }
+  .stamps button {
+    font: inherit; font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em;
+    background: transparent; color: var(--graphite);
+    border: 1px solid var(--graphite); padding: 6px 10px; cursor: pointer;
+  }
+  .stamps button:hover { background: var(--graphite); color: var(--page); }
+
+  /* ——— the plate: specimen mounted with photo corners ——— */
+  .plate-area { position: relative; display: grid; place-items: center; padding: 6vh 4vw; }
+  .plate {
+    position: relative;
+    height: min(80vh, 120vw);
+    aspect-ratio: 11 / 17;
+    background: #efe9d9;
+    outline: 1px solid var(--rule);
+  }
+  .plate::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(0deg, transparent 0 30px, rgba(58,56,47,0.05) 30px 39px);
+    background-size: 100% 58%; background-position: 12% 24%; background-repeat: no-repeat;
+  }
+  /* photo corners */
+  .corner { position: absolute; width: 26px; height: 26px; background: var(--page);
+    border: 1px solid var(--rule); }
+  .corner.tl { top: -9px; left: -9px;  clip-path: polygon(0 0, 100% 0, 0 100%); }
+  .corner.tr { top: -9px; right: -9px; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  .corner.bl { bottom: -9px; left: -9px;  clip-path: polygon(0 0, 0 100%, 100% 100%); }
+  .corner.br { bottom: -9px; right: -9px; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+
+  /* measured callout */
+  .callout {
+    position: absolute; top: 12%; right: -3vw;
+    color: var(--blueprint); font-size: 10.5px; letter-spacing: 0.04em;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .callout i { width: 6vw; height: 1px; background: var(--blueprint); opacity: 0.6; }
+  .plate-caption {
+    position: absolute; bottom: 2.4vh; left: 50%; transform: translateX(-50%);
+    color: var(--pencil); font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+  }
+
+  /* ——— right margin: the log ——— */
+  .log {
+    border-left: 1px solid var(--rule);
+    padding: 40px 28px 28px;
+    display: flex; flex-direction: column;
+    background: rgba(244,241,232,0.7);
+  }
+  .log header { font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--pencil); margin-bottom: 24px; }
+  .entries { flex: 1; overflow: hidden auto; }
+  .entry { margin-bottom: 20px; }
+  .entry .t { color: var(--pencil); font-size: 10px; margin-bottom: 4px; }
+  .entry .ask { font-family: "IBM Plex Sans", sans-serif; font-size: 13.5px; line-height: 1.5; }
+  .entry .op {
+    color: var(--blueprint); font-size: 10.5px; margin: 6px 0;
+  }
+  .entry .op::before { content: "→ "; }
+  .entry .ans { font-family: "IBM Plex Sans", sans-serif; font-size: 12.5px; line-height: 1.6; color: #55523f; }
+
+  .newentry { border-top: 1px solid var(--rule); padding-top: 14px; }
+  .newentry .t { color: var(--stamp); font-size: 10px; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.1em; }
+  .newentry textarea {
+    width: 100%; background: transparent; border: 0; outline: none; resize: none;
+    font-family: "IBM Plex Sans", sans-serif; font-size: 13.5px; color: var(--graphite);
+  }
+</style>
+</head>
+<body>
+  <div class="sheet">
+    <aside class="margin">
+      <div class="no">Fieldnote / studies</div>
+      <h1><span class="caret">▮</span> Gaussian Density</h1>
+      <div class="date">study 04 · seed fieldnote-001</div>
+
+      <div class="params">
+        <div class="param"><div class="row"><label>bars</label><output>15</output></div><div class="gauge"><i style="left: 46%"></i></div></div>
+        <div class="param"><div class="row"><label>bar width</label><output>0.70</output></div><div class="gauge"><i style="left: 71%"></i></div></div>
+        <div class="param"><div class="row"><label>bar height</label><output>0.034</output></div><div class="gauge"><i style="left: 47%"></i></div></div>
+        <div class="param"><div class="row"><label>fade length</label><output>0.18</output></div><div class="gauge"><i style="left: 42%"></i></div></div>
+        <div class="param"><div class="row"><label>peak density</label><output>10.0</output></div><div class="gauge"><i style="left: 49%"></i></div></div>
+        <div class="param"><div class="row"><label>dot size</label><output>1.00</output></div><div class="gauge"><i style="left: 30%"></i></div></div>
+        <div class="param"><div class="row"><label>ink</label><output class="inkline"><b style="background:#3a382f"></b>oklch 20%</output></div></div>
+        <div class="param"><div class="row"><label>paper</label><output class="inkline"><b style="background:#efe9d9"></b>oklch 95%</output></div></div>
+      </div>
+
+      <div class="stamps">
+        <button>Export</button>
+        <button>Reseed</button>
+        <button>Code</button>
+      </div>
+    </aside>
+
+    <main class="plate-area">
+      <div class="plate">
+        <span class="corner tl"></span><span class="corner tr"></span>
+        <span class="corner bl"></span><span class="corner br"></span>
+      </div>
+      <div class="callout">fig. 1 <i></i></div>
+      <div class="plate-caption">plate iv — stipple, 720 samples</div>
+    </main>
+
+    <aside class="log">
+      <header>Log</header>
+      <div class="entries">
+        <div class="entry">
+          <div class="t">14:02</div>
+          <div class="ask">Make the ink a warm orange</div>
+          <div class="op">set foreground · oklch(70% .19 55)</div>
+          <div class="ans">Ink prints warmer now; structure untouched.</div>
+        </div>
+        <div class="entry">
+          <div class="t">14:07</div>
+          <div class="ask">More bars, let them breathe</div>
+          <div class="op">set barCount 21 · barHeight .028</div>
+          <div class="ans">Twenty-one shallower bands — the page keeps its air.</div>
+        </div>
+      </div>
+      <div class="newentry">
+        <div class="t">New entry</div>
+        <textarea rows="2" placeholder="Describe a change…"></textarea>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

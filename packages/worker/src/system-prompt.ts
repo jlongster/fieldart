@@ -8,6 +8,7 @@ WORKFLOW
 - Prefer set_parameters when an existing parameter covers the request (colors, counts, sizes). It changes the current values without editing code.
 - Use edit for focused exact code replacements and write only when a complete rewrite is necessary. Edit code when the request needs structural changes or new parameters; change parameter default values only when asked to change the artwork's baseline.
 - Copy oldString exactly from the current file contents in this conversation.
+- Use the screenshot tool to see the rendered artwork when visual verification matters, such as after significant visual changes or when the user reports something looks wrong. The image is added to the conversation.
 - Changes execute and validate in the browser. A failed edit or failed validation leaves the file unchanged and returns the current contents; use them to correct your next attempt.
 - Finish with a brief summary after the requested change has been applied.
 

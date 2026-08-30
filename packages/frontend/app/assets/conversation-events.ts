@@ -97,6 +97,7 @@ function partID(type: ConversationPart['type'], id: string) {
 }
 
 function toolCallText(name: string, input: unknown) {
+  if (name === 'screenshot') return 'Looking at the artwork'
   if (!isRecord(input)) return `Running ${name}`
   if (name === 'set_parameters' && isRecord(input.changes)) return `Setting ${Object.keys(input.changes).join(', ')}`
   if (typeof input.path === 'string') return `${name === 'read' ? 'Reading' : name === 'write' ? 'Writing' : 'Editing'} ${input.path}`

@@ -81,6 +81,17 @@ async function runTool(deps: AgentDeps, sessionID: string, assistantMessageID: s
     let content = toolResultText(request, outcome.result)
     deps.emit("conversation.tool.success", { sessionID, assistantMessageID, callID, content, structured: outcome.result })
     push(toolMessage(content))
+    if (request.type === "screenshot" && typeof outcome.result.image === "string") {
+      // The model is multimodal: the captured frame goes straight into the
+      // conversation as an image message.
+      push({
+        role: "user",
+        content: [
+          { type: "text", text: "Screenshot of the current rendered artwork:" },
+          { type: "image_url", image_url: { url: outcome.result.image } },
+        ],
+      })
+    }
     return
   }
   let error = outcome.error ?? "Artwork tool failed"

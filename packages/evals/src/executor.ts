@@ -47,6 +47,9 @@ export class EvalExecutor {
 
   async executeTool(request: ToolRequest): Promise<ToolOutcome> {
     try {
+      if (request.type === 'screenshot') {
+        return { ok: false, error: 'Screenshots are not available in this environment' }
+      }
       if (request.type === 'set_parameters') {
         let definitions = this.runtime.getDefinition()?.parameters ?? {}
         let coerced: Record<string, string | number | boolean> = {}

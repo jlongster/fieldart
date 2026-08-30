@@ -2,6 +2,7 @@ export type ToolRequest =
   | { type: "edit"; path: "artwork.ts"; oldString: string; newString: string; replaceAll?: boolean }
   | { type: "write"; path: "artwork.ts"; content: string }
   | { type: "set_parameters"; changes: Record<string, string | number | boolean> }
+  | { type: "screenshot" }
 
 export interface ToolResult {
   message?: string
@@ -10,6 +11,10 @@ export interface ToolResult {
   additions?: number
   deletions?: number
   parameters?: Record<string, unknown>
+  /** Screenshot JPEG data URL. Injected into the conversation as an image message. */
+  image?: string
+  width?: number
+  height?: number
 }
 
 /**
@@ -58,6 +63,12 @@ export const artworkTools = [
     },
   },
   {
+    name: "screenshot",
+    description:
+      "Capture the rendered artwork. The image is added to the conversation so you can see it. Use it when visual verification matters: after significant visual changes, or when the user reports that something looks wrong. Use it sparingly; each screenshot adds image tokens.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
     name: "set_parameters",
     description:
       "Set current values for the artwork's existing parameters without editing code. Use this whenever a request is covered by a parameter (colors, counts, sizes). Values must match the parameter definitions in artwork.ts.",
@@ -93,6 +104,7 @@ export function parseToolCall(name: unknown, args: unknown): ToolRequest {
       ...(input.replaceAll === true ? { replaceAll: true } : {}),
     }
   }
+  if (name === "screenshot") return { type: "screenshot" }
   if (name === "set_parameters") {
     let changes = isRecord(input.changes) ? input.changes : undefined
     if (!changes || Object.keys(changes).length === 0) throw new Error("set_parameters requires a changes object")
@@ -113,6 +125,7 @@ export function toolResultText(request: ToolRequest, result: ToolResult): string
     let message = result.message ?? "Parameters updated"
     return result.parameters ? `${message}\nCurrent parameter values: ${JSON.stringify(result.parameters)}` : message
   }
+  if (request.type === "screenshot") return "Screenshot captured. The image follows in the next message."
   return result.message ?? (request.type === "edit" ? "Edited artwork.ts successfully" : "Wrote artwork.ts successfully")
 }
 

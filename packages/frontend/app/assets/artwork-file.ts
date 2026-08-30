@@ -3,9 +3,10 @@ export type ArtworkFileRequest =
   | { type: 'edit'; path: 'artwork.ts'; oldString: string; newString: string; replaceAll?: boolean }
   | { type: 'write'; path: 'artwork.ts'; content: string }
   | { type: 'set_parameters'; changes: Record<string, string | number | boolean> }
+  | { type: 'screenshot' }
 
 export function applyArtworkFileRequest(source: string, request: ArtworkFileRequest) {
-  if (request.type === 'set_parameters') throw new Error('set_parameters does not apply to the source')
+  if (request.type === 'set_parameters' || request.type === 'screenshot') throw new Error(`${request.type} does not apply to the source`)
   if (request.type === 'read') return { content: source }
   if (request.type === 'write') return { source: request.content }
   if (request.oldString === request.newString) throw new Error('oldString and newString must differ')
@@ -16,6 +17,7 @@ export function applyArtworkFileRequest(source: string, request: ArtworkFileRequ
 }
 
 export function parseArtworkFileRequest(value: Record<string, unknown>): ArtworkFileRequest {
+  if (value.type === 'screenshot') return { type: 'screenshot' }
   if (value.type === 'set_parameters') {
     if (!isRecord(value.changes)) throw new Error('set_parameters requires a changes object')
     let changes: Record<string, string | number | boolean> = {}

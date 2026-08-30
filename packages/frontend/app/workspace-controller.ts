@@ -10,6 +10,7 @@ import { builtinStudySources, builtinStudyUrl, blankStudySource } from './assets
 import { createCodeMirrorInspector, type CodeMirrorInspector } from './assets/code-mirror-inspector.ts'
 import { formatArtworkSource } from './assets/code-inspector.ts'
 import { applyArtworkFileRequest, parseArtworkFileRequest } from './assets/artwork-file.ts'
+import { encodeArtworkScreenshot } from './assets/artwork-screenshot.ts'
 import { artworkPatch } from './assets/artwork-diff.ts'
 import { isConversationNearBottom } from './assets/conversation-scroll.ts'
 import { SerialQueue } from './assets/serial-queue.ts'
@@ -584,6 +585,11 @@ class WorkspaceController {
     let current = state.source
     let previousDefinitions = state.definition?.parameters ?? {}
     let operation = parseArtworkFileRequest(request)
+    if (operation.type === 'screenshot') {
+      let capture = await this.capturePreview()
+      let encoded = await encodeArtworkScreenshot(capture)
+      return { message: 'Screenshot captured', ...encoded }
+    }
     if (operation.type === 'set_parameters') return this.applyModelParameters(operation.changes)
     let result = applyArtworkFileRequest(current, operation)
     if ('content' in result) return result

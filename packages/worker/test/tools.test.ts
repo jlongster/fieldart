@@ -17,6 +17,10 @@ describe("parseToolCall", () => {
     expect(parseToolCall("write", { content: "source" })).toEqual({ type: "write", path: "artwork.ts", content: "source" })
   })
 
+  test("parses screenshot calls", () => {
+    expect(parseToolCall("screenshot", {})).toEqual({ type: "screenshot" })
+  })
+
   test("parses set_parameters calls", () => {
     expect(parseToolCall("set_parameters", { changes: { foreground: "oklch(40% 0.1 30)", barCount: 9, sweep: true } })).toEqual({
       type: "set_parameters",
