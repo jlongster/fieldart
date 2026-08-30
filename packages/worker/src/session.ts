@@ -160,18 +160,31 @@ export class ArtworkSession {
 
   private async callModel(messages: Message[], onDelta: (delta: string) => void): Promise<ModelResult> {
     let options = this.env.AI_GATEWAY ? { gateway: { id: this.env.AI_GATEWAY } } : undefined
-    let result = await this.env.AI.run(
-      this.env.AI_MODEL,
-      {
-        messages: [{ role: "system", content: systemPrompt }, ...messages],
-        tools: artworkTools,
-        max_tokens: 4096,
-        stream: true,
-      },
-      options,
-    )
-    if (result instanceof ReadableStream) return readModelStream(result, onDelta)
-    return parseModelResult(result)
+    let lastError: unknown
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (this.aborted) return { text: "", toolCalls: [] }
+      try {
+        let result = await this.env.AI.run(
+          this.env.AI_MODEL,
+          {
+            messages: [{ role: "system", content: systemPrompt }, ...messages],
+            tools: artworkTools,
+            max_tokens: 4096,
+            stream: true,
+          },
+          options,
+        )
+        if (result instanceof ReadableStream) return readModelStream(result, onDelta)
+        return parseModelResult(result)
+      } catch (error) {
+        lastError = error
+        // Retry transient inference failures; validation errors (4xx) recur identically.
+        let message = error instanceof Error ? error.message : String(error)
+        if (/\b400\b|validation/i.test(message)) break
+        await new Promise((resolve) => setTimeout(resolve, (attempt + 1) * 1000))
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("The model request failed")
   }
 
   /** Ask a connected browser to run a tool. Resolves to an outcome, never throws. */

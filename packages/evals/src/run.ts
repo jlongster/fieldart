@@ -18,13 +18,19 @@ interface CaseReport {
 }
 
 async function callModel(messages: Message[]) {
-  let response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ messages: [{ role: 'system', content: systemPrompt }, ...messages], tools: artworkTools }),
-  })
-  if (!response.ok) throw new Error(`Model endpoint failed (${response.status}): ${(await response.text()).slice(0, 300)}`)
-  return parseModelResult(await response.json())
+  let lastError: Error | undefined
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
+    let response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'system', content: systemPrompt }, ...messages], tools: artworkTools }),
+    })
+    if (response.ok) return parseModelResult(await response.json())
+    lastError = new Error(`Model endpoint failed (${response.status}): ${(await response.text()).slice(0, 200)}`)
+    if (response.status < 500) break
+  }
+  throw lastError ?? new Error('Model endpoint failed')
 }
 
 async function runCase(evalCase: EvalCase): Promise<CaseReport> {
