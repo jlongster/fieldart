@@ -61,7 +61,7 @@ function ConversationPanel({ events, status, resetting, themeMode, promptText, p
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
   return <section aria-label="OpenCode conversation" className="conversation-panel">
-    <header><strong>Conversation</strong><div className="conversation-actions"><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button><button onClick={() => workspaceController.toggleConversation()}>Close</button></div></header>
+    <header><strong>Conversation</strong><div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button><button onClick={() => workspaceController.toggleConversation()}>Close</button></div></header>
     <div className="conversation-list" ref={workspaceController.setConversationList}>
       <div className="conversation-content" ref={workspaceController.setConversationContent}>
         {status && <p className="conversation-status">{status}</p>}

@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Option 05 · Floating Instruments</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600&family=Fragment+Mono&display=swap" rel="stylesheet">
+<style>
+  /* ————————————————————————————————————————————
+     05 · FLOATING INSTRUMENTS
+     The literal take on "floating panels", done with
+     restraint: the room is a single quiet tone, the image
+     is full-height, and the chrome is thin translucent
+     slivers pinned to the edges. No heavy shadows — panels
+     separate by blur and a 1px inner hairline, like
+     instruments on glass.
+     ———————————————————————————————————————————— */
+  :root {
+    --room: #dcdad4;
+    --room-2: #cfccc4;
+    --milk: rgba(250, 249, 245, 0.62);
+    --milk-strong: rgba(250, 249, 245, 0.8);
+    --ink: #21201c;
+    --dim: #75726a;
+    --accent: #206e5c; /* viridian, from the artwork's world not the UI's */
+    --hair: rgba(33,32,28,0.14);
+    --hair-light: rgba(255,255,255,0.55);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: linear-gradient(160deg, var(--room), var(--room-2));
+    color: var(--ink);
+    font-family: "Schibsted Grotesk", sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+  }
+
+  .stage { position: relative; height: 100vh; }
+
+  /* ——— the artwork: full height, centered, unadorned ——— */
+  .canvas {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    height: 88vh;
+    aspect-ratio: 11 / 17;
+    background: #f4efdf;
+    box-shadow: 0 24px 60px -30px rgba(33,32,28,0.35);
+  }
+  .canvas::after {
+    content: ""; position: absolute; inset: 0;
+    background-image: repeating-linear-gradient(0deg, transparent 0 31px, rgba(33,32,28,0.05) 31px 41px);
+    background-size: 100% 60%; background-position: 10% 22%; background-repeat: no-repeat;
+  }
+
+  /* shared sliver recipe */
+  .sliver {
+    position: absolute;
+    background: var(--milk);
+    backdrop-filter: blur(14px) saturate(1.1);
+    -webkit-backdrop-filter: blur(14px) saturate(1.1);
+    border-radius: 3px;
+    box-shadow:
+      inset 0 0 0 1px var(--hair-light),
+      0 0 0 1px var(--hair);
+  }
+
+  /* ——— title chip, top-left ——— */
+  .title { top: 26px; left: 26px; padding: 12px 16px 11px; }
+  .title .kicker {
+    font-family: "Fragment Mono", monospace; font-size: 9px;
+    letter-spacing: 0.2em; text-transform: uppercase; color: var(--dim);
+  }
+  .title h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.005em; margin-top: 3px; }
+  .title .seed { font-family: "Fragment Mono", monospace; font-size: 10px; color: var(--dim); margin-top: 3px; }
+  .title .seed b { color: var(--accent); font-weight: 400; }
+
+  /* ——— verbs chip, top-right ——— */
+  .verbs { top: 26px; right: 26px; display: flex; }
+  .verbs a {
+    display: block; padding: 11px 14px;
+    color: var(--ink); text-decoration: none;
+    font-size: 11.5px; font-weight: 500; letter-spacing: 0.02em;
+    border-right: 1px solid var(--hair);
+  }
+  .verbs a:last-child { border-right: 0; }
+  .verbs a:hover { color: var(--accent); }
+
+  /* ——— instrument rail: right edge, vertical stack of micro-cells ——— */
+  .rail { right: 26px; top: 50%; transform: translateY(-50%); width: 168px; }
+  .rail .head {
+    font-family: "Fragment Mono", monospace; font-size: 9px; letter-spacing: 0.2em;
+    text-transform: uppercase; color: var(--dim);
+    padding: 10px 14px 8px; border-bottom: 1px solid var(--hair);
+  }
+  .cell {
+    display: grid; grid-template-columns: 1fr auto; align-items: baseline;
+    padding: 8px 14px; border-bottom: 1px solid var(--hair);
+    cursor: ns-resize; position: relative;
+  }
+  .cell:last-of-type { border-bottom: 0; }
+  .cell label { font-size: 11px; color: var(--dim); }
+  .cell output { font-family: "Fragment Mono", monospace; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  /* value bar: a 2px underline that shows position in range */
+  .cell .track {
+    grid-column: 1 / -1; margin-top: 6px; height: 2px;
+    background: var(--hair); position: relative; border-radius: 1px;
+  }
+  .cell .track i { position: absolute; inset: 0 auto 0 0; background: var(--ink); border-radius: 1px; }
+  .cell:hover .track i { background: var(--accent); }
+  .cell:hover output { color: var(--accent); }
+  .chip { width: 10px; height: 10px; border-radius: 2px; display: inline-block; vertical-align: -1px; margin-right: 5px; box-shadow: inset 0 0 0 1px var(--hair); }
+
+  /* ——— conversation: a floating thread, bottom-left, no box until you look ——— */
+  .thread {
+    left: 26px; bottom: 26px; width: 320px;
+    display: flex; flex-direction: column;
+    max-height: 44vh;
+  }
+  .thread .scroll { overflow: hidden auto; padding: 16px 18px 4px; display: flex; flex-direction: column; gap: 13px; }
+  .msg.you { font-size: 14px; font-weight: 500; letter-spacing: -0.005em; }
+  .msg.op {
+    font-family: "Fragment Mono", monospace; font-size: 9.5px; color: var(--dim);
+    letter-spacing: 0.06em;
+  }
+  .msg.op b { color: var(--accent); font-weight: 400; }
+  .msg.them { font-size: 12.5px; line-height: 1.6; color: #4b4942; }
+
+  .composer { padding: 6px 10px 10px; }
+  .composer .box {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--milk-strong);
+    border-radius: 2px;
+    box-shadow: inset 0 0 0 1px var(--hair);
+    padding: 10px 12px;
+  }
+  .composer input {
+    flex: 1; border: 0; background: transparent; outline: none;
+    font-family: inherit; font-size: 13.5px; color: var(--ink);
+    caret-color: var(--accent);
+  }
+  .composer input::placeholder { color: var(--dim); }
+  .composer .go {
+    font-family: "Fragment Mono", monospace; font-size: 10px;
+    color: var(--dim); letter-spacing: 0.08em; white-space: nowrap;
+  }
+
+  /* status whisper, bottom-right */
+  .whisper {
+    position: absolute; right: 26px; bottom: 26px;
+    font-family: "Fragment Mono", monospace; font-size: 9.5px;
+    color: var(--dim); letter-spacing: 0.16em; text-transform: uppercase;
+  }
+  .whisper i { color: var(--accent); font-style: normal; }
+</style>
+</head>
+<body>
+  <div class="stage">
+    <div class="canvas"></div>
+
+    <div class="sliver title">
+      <div class="kicker">Fieldnote · Study 04</div>
+      <h1>Gaussian Density</h1>
+      <div class="seed">seed <b>fieldnote-001</b> · repeatable</div>
+    </div>
+
+    <nav class="sliver verbs">
+      <a href="#">Code</a><a href="#">Colors</a><a href="#">Reseed</a><a href="#">Export</a>
+    </nav>
+
+    <aside class="sliver rail">
+      <div class="head">Instruments</div>
+      <div class="cell"><label>Bars</label><output>15</output><div class="track"><i style="width:46%"></i></div></div>
+      <div class="cell"><label>Bar width</label><output>0.70</output><div class="track"><i style="width:71%"></i></div></div>
+      <div class="cell"><label>Bar height</label><output>0.034</output><div class="track"><i style="width:47%"></i></div></div>
+      <div class="cell"><label>Fade</label><output>0.18</output><div class="track"><i style="width:42%"></i></div></div>
+      <div class="cell"><label>Density</label><output>10.0</output><div class="track"><i style="width:49%"></i></div></div>
+      <div class="cell"><label>Dot size</label><output>1.00</output><div class="track"><i style="width:30%"></i></div></div>
+      <div class="cell"><label>Ink</label><output><span class="chip" style="background:#2a2822"></span>20%</output></div>
+      <div class="cell"><label>Paper</label><output><span class="chip" style="background:#f4efdf"></span>95%</output></div>
+    </aside>
+
+    <section class="sliver thread">
+      <div class="scroll">
+        <div class="msg you">Make the ink a warm orange</div>
+        <div class="msg op"><b>set_parameters</b> foreground → oklch(70% .19 55)</div>
+        <div class="msg them">Shifted the ink to a warm orange. Density and structure are unchanged — the stipple simply prints warmer.</div>
+        <div class="msg you">More bars, let them breathe</div>
+        <div class="msg op"><b>set_parameters</b> barCount 21 · barHeight .028</div>
+        <div class="msg them">Twenty-one shallower bands now; the page keeps its air.</div>
+      </div>
+      <div class="composer">
+        <div class="box">
+          <input placeholder="Ask for a change…">
+          <span class="go">⇧↵</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="whisper">rendering <i>·</i> 720 samples <i>·</i> 3300 × 5100</div>
+  </div>
+</body>
+</html>

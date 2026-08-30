@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FieldArt · Design Explorations</title>
+<link href="https://fonts.googleapis.com/css2?family=Fragment+Mono&family=Schibsted+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #ece9e2; color: #26241f;
+    font-family: "Schibsted Grotesk", sans-serif;
+    min-height: 100vh; padding: 8vh 8vw;
+  }
+  .kicker { font-family: "Fragment Mono", monospace; font-size: 10px; letter-spacing: 0.22em; text-transform: uppercase; color: #87837a; }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; margin: 8px 0 6px; }
+  p.dek { color: #6d6a61; font-size: 14px; max-width: 52ch; line-height: 1.6; }
+  .list { margin-top: 40px; border-top: 1px solid rgba(38,36,31,0.2); }
+  a.option {
+    display: grid; grid-template-columns: 60px 220px 1fr auto; gap: 20px; align-items: baseline;
+    padding: 18px 4px; border-bottom: 1px solid rgba(38,36,31,0.14);
+    text-decoration: none; color: inherit;
+  }
+  a.option:hover { background: rgba(255,255,255,0.5); }
+  .num { font-family: "Fragment Mono", monospace; font-size: 12px; color: #87837a; }
+  .name { font-size: 16px; font-weight: 500; }
+  .desc { font-size: 13px; color: #6d6a61; line-height: 1.5; }
+  .fonts { font-family: "Fragment Mono", monospace; font-size: 10px; color: #87837a; letter-spacing: 0.04em; }
+  @media (max-width: 900px) { a.option { grid-template-columns: 40px 1fr; } .desc, .fonts { grid-column: 2; } }
+</style>
+</head>
+<body>
+  <div class="kicker">FieldArt</div>
+  <h1>Design explorations</h1>
+  <p class="dek">Five structural concepts for the study page. All image-first; the chrome floats by different means — paper, annotation, darkness, print, glass. Static HTML, placeholder plate.</p>
+
+  <div class="list">
+    <a class="option" href="01-gallery.html">
+      <span class="num">01</span><span class="name">Gallery Wall</span>
+      <span class="desc">Warm plaster room; placard, brass parameter rail, docent column. Panels are matte paper, one honest shadow each.</span>
+      <span class="fonts">EB Garamond · Archivo</span>
+    </a>
+    <a class="option" href="02-fieldnotes.html">
+      <span class="num">02</span><span class="name">Field Notes</span>
+      <span class="desc">Specimen pinned in a naturalist's notebook — photo corners, ruled margins, measured callouts, a dated log.</span>
+      <span class="fonts">IBM Plex Mono · IBM Plex Sans</span>
+    </a>
+    <a class="option" href="03-lighttable.html">
+      <span class="num">03</span><span class="name">Light Table</span>
+      <span class="desc">Dark print studio; the sheet is the only lit object. No panels at all — bare text on hairlines in the dark.</span>
+      <span class="fonts">Hanken Grotesk · JetBrains Mono</span>
+    </a>
+    <a class="option" href="04-broadsheet.html">
+      <span class="num">04</span><span class="name">Broadsheet</span>
+      <span class="desc">An art-review page: masthead, dek, dotted-leader specs, correspondence column. Set like print, not boxed like an app.</span>
+      <span class="fonts">Newsreader · Archivo Narrow</span>
+    </a>
+    <a class="option" href="05-instruments.html">
+      <span class="num">05</span><span class="name">Floating Instruments</span>
+      <span class="desc">The literal brief: translucent slivers pinned to the edges, separated by blur and hairlines instead of shadows.</span>
+      <span class="fonts">Schibsted Grotesk · Fragment Mono</span>
+    </a>
+    <a class="option" href="06-instruments-tool.html">
+      <span class="num">06</span><span class="name">Instruments, Neutral</span>
+      <span class="desc">05's structure recolored as a design tool: flat gray workspace, opaque white panels, hairline borders, near-black text, one blue. Figma-adjacent neutrality.</span>
+      <span class="fonts">Inter · Fragment Mono</span>
+    </a>
+  </div>
+</body>
+</html>

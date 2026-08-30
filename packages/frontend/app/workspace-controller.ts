@@ -231,6 +231,39 @@ class WorkspaceController {
     this.reapplyArtworkTheme()
   }
 
+  /** Download a JSON debug dump of the current session for troubleshooting. */
+  exportSession() {
+    let state = workspaceStore.get(workspaceAtom)
+    let sessionID = artworkSession(state.source)
+    let payload = {
+      exportedAt: new Date().toISOString(),
+      sessionID: sessionID ?? null,
+      url: location.href,
+      name: state.name,
+      definitionID: state.definition?.id ?? null,
+      source: state.source,
+      parameters: state.parameters,
+      status: state.status,
+      renderNotice: state.renderNotice,
+      renderFailed: state.renderFailed,
+      renderProcessing: state.renderProcessing,
+      promptPending: state.promptPending,
+      conversationStatus: state.conversationStatus,
+      conversationResetting: state.conversationResetting,
+      sourceDirty: this.sourceDirty,
+      parametersDirty: this.parametersDirty,
+      conversationSocketOpen: this.conversationSocket?.readyState === WebSocket.OPEN,
+      userAgent: navigator.userAgent,
+      events: state.conversationEvents,
+    }
+    let blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+    let link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `fieldart-session-${sessionID ?? 'no-session'}-${new Date().toISOString().replaceAll(':', '-')}.json`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
   async resetConversation() {
     let state = workspaceStore.get(workspaceAtom)
     if (state.conversationResetting) return
