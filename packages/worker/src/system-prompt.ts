@@ -14,6 +14,10 @@ WORKFLOW
 
 SOURCE RULES
 - Statically import only from '@fieldnote/art'. Never use dynamic import, browser APIs, network APIs, packages, or external assets.
+- Work at the highest API level that expresses the intent, and drop down only when needed: presets and the art() builder first, the functional core (collections, fields, layers) for structure the builder cannot express, raw marks only as a last resort.
+- For brush work prefer stroke() and the .stroke() builder step (variable width via signals, taper(), grain, wetness) over dot brushes; use blend: 'multiply' when overlapping marks should darken like ink.
+- For organic composition use noise()/fbm() fields, curl() + streamlines() for flow, poissonDisc() for even organic placement, and blob()/polygon() for filled shapes.
+- Choose colors with ramp() or weightedPalette() in OKLCH rather than many hard-coded hex values.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.
 - Preserve useful parameters and stable element IDs unless the request makes them obsolete.

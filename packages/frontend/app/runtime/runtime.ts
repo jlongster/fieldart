@@ -337,13 +337,27 @@ export function validateScene(scene: unknown): asserts scene is Scene {
     throw new ArtworkEvaluationError('Scene dimensions must be finite')
   }
   if (!Array.isArray(candidate.points) || !Array.isArray(candidate.rectangles) ||
-      !Array.isArray(candidate.paths) || !Array.isArray(candidate.effects)) {
+      !Array.isArray(candidate.paths) || !Array.isArray(candidate.strokes) ||
+      !Array.isArray(candidate.polygons) || !Array.isArray(candidate.effects)) {
     throw new ArtworkEvaluationError('Scene mark and effect collections must be arrays')
   }
   for (let [index, point] of candidate.points.entries()) {
     if (!Number.isFinite(point.position.x) || !Number.isFinite(point.position.y) || !Number.isFinite(point.radius) || !Number.isFinite(point.softness)) {
       throw new ArtworkEvaluationError(`Point at index ${index} contains a non-finite value`)
     }
+  }
+  for (let [index, mark] of candidate.strokes.entries()) {
+    if (mark.points.length !== mark.widths.length || mark.points.length !== mark.colors.length) {
+      throw new ArtworkEvaluationError(`Stroke at index ${index} must have matching points, widths, and colors lengths`)
+    }
+    for (let point of mark.points) {
+      if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+        throw new ArtworkEvaluationError(`Stroke at index ${index} contains a non-finite point`)
+      }
+    }
+  }
+  for (let [index, mark] of candidate.polygons.entries()) {
+    if (mark.points.length < 3) throw new ArtworkEvaluationError(`Polygon at index ${index} needs at least three points`)
   }
 }
 

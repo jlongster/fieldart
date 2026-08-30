@@ -16,16 +16,21 @@ export type Collection<Geometry, Attributes extends Record<string, unknown> = Re
 
 export type ValueSource<ElementType, Value> = Value | ((element: ElementType, index: number) => Value)
 
+/** `multiply` darkens like layered ink; `normal` is standard alpha-over. */
+export type BlendMode = 'normal' | 'multiply'
+
 export interface PointMark {
   position: Vec2
   radius: number
   softness: number
   color: Rgba
+  blend?: BlendMode
 }
 
 export interface RectangleMark {
   bounds: Rect
   color: Rgba
+  blend?: BlendMode
 }
 
 export interface PathMark {
@@ -33,6 +38,32 @@ export interface PathMark {
   width: number
   color: Rgba
   closed?: boolean
+  blend?: BlendMode
+}
+
+/**
+ * A brush stroke: a centerline with per-point width and color, rendered on
+ * the GPU with media qualities (dry-brush grain, wet-edge darkening).
+ */
+export interface StrokeMark {
+  points: Vec2[]
+  /** Per-point stroke width in world units. Same length as points. */
+  widths: number[]
+  /** Per-point color. Same length as points. */
+  colors: Rgba[]
+  /** 0..1 dry-brush breakup along the edges. */
+  grain?: number
+  /** 0..1 darkening toward the stroke edges, like wet media. */
+  wetness?: number
+  seed?: number
+  blend?: BlendMode
+}
+
+/** A filled simple polygon. */
+export interface PolygonMark {
+  points: Vec2[]
+  color: Rgba
+  blend?: BlendMode
 }
 
 export interface Scene {
@@ -42,6 +73,8 @@ export interface Scene {
   points: PointMark[]
   rectangles: RectangleMark[]
   paths: PathMark[]
+  strokes: StrokeMark[]
+  polygons: PolygonMark[]
   effects: PostEffect[]
   camera: Camera
 }

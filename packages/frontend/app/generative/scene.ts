@@ -1,6 +1,6 @@
 import { color } from './color.ts'
 import { resolveValue } from './collections.ts'
-import type { Collection, ColorValue, PathMark, PointMark, Rect, RectangleMark, Scene, ValueSource, Vec2 } from './types.ts'
+import type { Collection, ColorValue, PathMark, PointMark, PolygonMark, Rect, RectangleMark, Scene, StrokeMark, ValueSource, Vec2 } from './types.ts'
 
 export function scene(options: { width?: number; height?: number; background?: ColorValue } = {}): Scene {
   return {
@@ -10,6 +10,8 @@ export function scene(options: { width?: number; height?: number; background?: C
     points: [],
     rectangles: [],
     paths: [],
+    strokes: [],
+    polygons: [],
     effects: [],
     camera: { center: { x: 0, y: 0 }, scale: { x: 1, y: 1 } },
   }
@@ -31,12 +33,17 @@ export function rectangleLayer<Attributes extends Record<string, unknown>>(
 
 export function pathLayer(paths: PathMark[]): PathMark[] { return paths.map((path) => ({ ...path, points: path.points.map((point) => ({ ...point })) })) }
 
-export function composeScene(base: Scene, layers: Array<{ points?: PointMark[]; rectangles?: RectangleMark[]; paths?: PathMark[] }>): Scene {
+export function composeScene(
+  base: Scene,
+  layers: Array<{ points?: PointMark[]; rectangles?: RectangleMark[]; paths?: PathMark[]; strokes?: StrokeMark[]; polygons?: PolygonMark[] }>,
+): Scene {
   return {
     ...base,
     points: layers.flatMap((layer) => layer.points ?? []),
     rectangles: layers.flatMap((layer) => layer.rectangles ?? []),
     paths: layers.flatMap((layer) => layer.paths ?? []),
+    strokes: layers.flatMap((layer) => layer.strokes ?? []),
+    polygons: layers.flatMap((layer) => layer.polygons ?? []),
     effects: base.effects,
     camera: base.camera,
   }

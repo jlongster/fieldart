@@ -38,21 +38,49 @@ interface Element$1<Geometry, Attributes extends Record<string, unknown> = Recor
 }
 export type Collection<Geometry, Attributes extends Record<string, unknown> = Record<string, unknown>> = ReadonlyArray<Element$1<Geometry, Attributes>>;
 export type ValueSource<ElementType, Value> = Value | ((element: ElementType, index: number) => Value);
+/** `multiply` darkens like layered ink; `normal` is standard alpha-over. */
+export type BlendMode = "normal" | "multiply";
 export interface PointMark {
 	position: Vec2;
 	radius: number;
 	softness: number;
 	color: Rgba;
+	blend?: BlendMode;
 }
 export interface RectangleMark {
 	bounds: Rect;
 	color: Rgba;
+	blend?: BlendMode;
 }
 export interface PathMark {
 	points: Vec2[];
 	width: number;
 	color: Rgba;
 	closed?: boolean;
+	blend?: BlendMode;
+}
+/**
+ * A brush stroke: a centerline with per-point width and color, rendered on
+ * the GPU with media qualities (dry-brush grain, wet-edge darkening).
+ */
+export interface StrokeMark {
+	points: Vec2[];
+	/** Per-point stroke width in world units. Same length as points. */
+	widths: number[];
+	/** Per-point color. Same length as points. */
+	colors: Rgba[];
+	/** 0..1 dry-brush breakup along the edges. */
+	grain?: number;
+	/** 0..1 darkening toward the stroke edges, like wet media. */
+	wetness?: number;
+	seed?: number;
+	blend?: BlendMode;
+}
+/** A filled simple polygon. */
+export interface PolygonMark {
+	points: Vec2[];
+	color: Rgba;
+	blend?: BlendMode;
 }
 export interface Scene {
 	width: number;
@@ -61,6 +89,8 @@ export interface Scene {
 	points: PointMark[];
 	rectangles: RectangleMark[];
 	paths: PathMark[];
+	strokes: StrokeMark[];
+	polygons: PolygonMark[];
 	effects: PostEffect[];
 	camera: Camera;
 }
@@ -132,6 +162,19 @@ export declare function toOklch(value: ColorValue): Oklch;
 export declare function withAlpha(value: ColorValue, alpha: number): Rgba;
 export declare function mixColor(first: ColorValue, second: ColorValue, amount: number): Rgba;
 export declare function mixOklch(first: ColorValue, second: ColorValue, amount: number): Rgba;
+/**
+ * Continuous multi-stop color ramp interpolated in OKLCH. `ramp(stops)(t)`
+ * returns the color at normalized position t in [0, 1].
+ */
+export declare function ramp(stops: ColorValue[]): (amount: number) => Rgba;
+/**
+ * Weighted color chooser: `weightedPalette([[ink, 3], [accent, 1]])(random.float())`
+ * picks ink three times as often as accent.
+ */
+export declare function weightedPalette(entries: Array<[
+	ColorValue,
+	number
+]>): (amount: number) => Rgba;
 export declare function palette(values: ColorValue[]): Rgba[];
 export declare function samplePalette(values: readonly Rgba[], amount: number): Rgba;
 export declare const point: (x: number, y: number) => Vec2;
@@ -165,58 +208,38 @@ export declare function radialField(center: Vec2, radius: number): ScalarField;
 export declare function mapField(field: ScalarField, transform: (value: number, point: Vec2) => number): ScalarField;
 export declare function combineFields(first: ScalarField, second: ScalarField, combine: (a: number, b: number) => number): ScalarField;
 export declare function vectorField(sample: (point: Vec2) => Vec2): VectorField;
-export interface SampledPointAttributes extends Record<string, unknown> {
-	sourceId: string;
-	fieldValue: number;
-	sampleIndex: number;
+export interface NoiseOptions {
+	/** Feature frequency: how many noise cells span one world unit. Default 4. */
+	frequency?: number;
+	offset?: Vec2;
 }
-export declare function samplePointsInRects<Attributes extends Record<string, unknown>>(rectangles: ReadonlyArray<Element$1<Rect, Attributes>>, options: {
-	seed: string;
-	candidatesPerArea: number;
-	field: (rectangle: Element$1<Rect, Attributes>) => ScalarField;
-	acceptance?: (fieldValue: number) => number;
-}): Array<Element$1<Vec2, SampledPointAttributes>>;
-export declare function scene(options?: {
-	width?: number;
-	height?: number;
-	background?: ColorValue;
-}): Scene;
-export declare function pointLayer<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, style: {
-	radius: ValueSource<(typeof points)[number], number>;
-	color: ValueSource<(typeof points)[number], ColorValue>;
-}): PointMark[];
-export declare function rectangleLayer<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, style: {
-	color: ValueSource<(typeof rectangles)[number], ColorValue>;
-}): RectangleMark[];
-export declare function pathLayer(paths: PathMark[]): PathMark[];
-export declare function composeScene(base: Scene, layers: Array<{
-	points?: PointMark[];
-	rectangles?: RectangleMark[];
-	paths?: PathMark[];
-}>): Scene;
-export declare function frame(source: Scene, options: {
-	center?: Vec2;
-	scale?: number | Vec2;
-}): Scene;
-export declare function inset<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, amount: ValueSource<(typeof rectangles)[number], number>): Collection<Rect, Attributes>;
-export declare function scaleRects<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, amount: ValueSource<(typeof rectangles)[number], number>): Collection<Rect, Attributes>;
-export declare function translatePoints<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, offset: ValueSource<(typeof points)[number], Vec2>): Collection<Vec2, Attributes>;
-export declare function rotatePoints<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, angle: ValueSource<(typeof points)[number], number>, origin?: ValueSource<(typeof points)[number], Vec2>): Collection<Vec2, Attributes>;
-export interface SubdivisionAttributes extends Record<string, unknown> {
-	depth: number;
-	parentId: string | null;
-	area: number;
-	splitDirection: "horizontal" | "vertical" | null;
+export interface FbmOptions extends NoiseOptions {
+	/** Number of octaves. Default 4. */
+	octaves?: number;
+	/** Amplitude falloff per octave. Default 0.5. */
+	gain?: number;
+	/** Frequency growth per octave. Default 2. */
+	lacunarity?: number;
 }
-export declare function subdivideRectangle(root: Rect, options: {
-	seed: string;
-	maxDepth: number;
-	shouldSplit?: (element: Element$1<Rect, SubdivisionAttributes>) => boolean;
-	splitRatio?: (element: Element$1<Rect, SubdivisionAttributes>, randomValue: number) => number;
-	splitDirection?: (element: Element$1<Rect, SubdivisionAttributes>, randomValue: number) => "horizontal" | "vertical";
-	minimumWidth?: number;
-	minimumHeight?: number;
-}): Collection<Rect, SubdivisionAttributes>;
+/**
+ * Deterministic 2D gradient noise seeded by string. Values are in [-1, 1],
+ * continuous, and identical for identical seeds on every platform.
+ */
+export declare function noise(seed: string, options?: NoiseOptions): ScalarField;
+/** Fractal Brownian motion: layered gradient noise. Values stay within [-1, 1]. */
+export declare function fbm(seed: string, options?: FbmOptions): ScalarField;
+/** Two decorrelated noise channels as a vector field with components in [-1, 1]. */
+export declare function noiseVector(seed: string, options?: NoiseOptions): VectorField;
+/**
+ * Divergence-free flow from a scalar field (rotated gradient). Streamlines of
+ * a curl field neither converge nor collide, which reads as natural flow.
+ */
+export declare function curl(field: ScalarField, epsilon?: number): VectorField;
+/**
+ * Deterministic blue-noise point set (Bridson Poisson-disc): no two points
+ * closer than radius, organically even coverage.
+ */
+export declare function poissonDisc(seed: string, bounds: Rect, radius: number, tries?: number): Vec2[];
 export interface Progress {
 	/** Normalized progress along the current line. */
 	t: number;
@@ -318,6 +341,80 @@ export declare function repeatAlong(shape: ParametricLine, guide: ParametricLine
 	rotate?: NumberSignal;
 	align?: boolean;
 }): ParametricLine[];
+export interface StreamlineOptions {
+	/** Explicit seed points, or a count placed by blue-noise inside bounds. */
+	seeds?: Vec2[] | number;
+	/** Region to seed and confine lines. Default centered unit square. */
+	bounds?: Rect;
+	/** Integration step in world units. Default 0.004. */
+	step?: number;
+	/** Maximum steps per line. Default 200. */
+	maxSteps?: number;
+	/** Trace both directions from each seed. Default true. */
+	bidirectional?: boolean;
+	seed?: string;
+}
+/**
+ * Trace streamlines through a vector field. Returns parametric lines that
+ * plug directly into stroke() or any brush.
+ */
+export declare function streamlines(field: VectorField, options?: StreamlineOptions): ParametricLine[];
+/** A parametric line that follows explicit points at constant speed. */
+export declare function polylineLine(points: Vec2[]): ParametricLine;
+export interface SampledPointAttributes extends Record<string, unknown> {
+	sourceId: string;
+	fieldValue: number;
+	sampleIndex: number;
+}
+export declare function samplePointsInRects<Attributes extends Record<string, unknown>>(rectangles: ReadonlyArray<Element$1<Rect, Attributes>>, options: {
+	seed: string;
+	candidatesPerArea: number;
+	field: (rectangle: Element$1<Rect, Attributes>) => ScalarField;
+	acceptance?: (fieldValue: number) => number;
+}): Array<Element$1<Vec2, SampledPointAttributes>>;
+export declare function scene(options?: {
+	width?: number;
+	height?: number;
+	background?: ColorValue;
+}): Scene;
+export declare function pointLayer<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, style: {
+	radius: ValueSource<(typeof points)[number], number>;
+	color: ValueSource<(typeof points)[number], ColorValue>;
+}): PointMark[];
+export declare function rectangleLayer<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, style: {
+	color: ValueSource<(typeof rectangles)[number], ColorValue>;
+}): RectangleMark[];
+export declare function pathLayer(paths: PathMark[]): PathMark[];
+export declare function composeScene(base: Scene, layers: Array<{
+	points?: PointMark[];
+	rectangles?: RectangleMark[];
+	paths?: PathMark[];
+	strokes?: StrokeMark[];
+	polygons?: PolygonMark[];
+}>): Scene;
+export declare function frame(source: Scene, options: {
+	center?: Vec2;
+	scale?: number | Vec2;
+}): Scene;
+export declare function inset<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, amount: ValueSource<(typeof rectangles)[number], number>): Collection<Rect, Attributes>;
+export declare function scaleRects<Attributes extends Record<string, unknown>>(rectangles: Collection<Rect, Attributes>, amount: ValueSource<(typeof rectangles)[number], number>): Collection<Rect, Attributes>;
+export declare function translatePoints<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, offset: ValueSource<(typeof points)[number], Vec2>): Collection<Vec2, Attributes>;
+export declare function rotatePoints<Attributes extends Record<string, unknown>>(points: Collection<Vec2, Attributes>, angle: ValueSource<(typeof points)[number], number>, origin?: ValueSource<(typeof points)[number], Vec2>): Collection<Vec2, Attributes>;
+export interface SubdivisionAttributes extends Record<string, unknown> {
+	depth: number;
+	parentId: string | null;
+	area: number;
+	splitDirection: "horizontal" | "vertical" | null;
+}
+export declare function subdivideRectangle(root: Rect, options: {
+	seed: string;
+	maxDepth: number;
+	shouldSplit?: (element: Element$1<Rect, SubdivisionAttributes>) => boolean;
+	splitRatio?: (element: Element$1<Rect, SubdivisionAttributes>, randomValue: number) => number;
+	splitDirection?: (element: Element$1<Rect, SubdivisionAttributes>, randomValue: number) => "horizontal" | "vertical";
+	minimumWidth?: number;
+	minimumHeight?: number;
+}): Collection<Rect, SubdivisionAttributes>;
 export interface Brush {
 	paint(line: ParametricLine, options?: {
 		samples?: number;
@@ -331,6 +428,8 @@ interface BrushOptions {
 	spacing?: NumberSignal;
 	jitter?: NumberSignal;
 	softness?: NumberSignal;
+	/** `multiply` darkens overlaps like layered ink. */
+	blend?: BlendMode;
 }
 export interface StippleContext {
 	path: ReturnType<typeof progress>;
@@ -354,7 +453,58 @@ export declare function stippleBrush(options?: {
 	softness?: number | ((context: StippleContext) => number);
 	density?: number | ((context: StippleContext) => number);
 	candidatesPerArea?: number;
+	/** `multiply` darkens overlaps like layered ink. */
+	blend?: BlendMode;
 }): Brush;
+export interface StrokeStyle {
+	/** Stroke width in world units; may vary along the stroke. Default 0.01. */
+	width?: NumberSignal;
+	color?: ColorSignal;
+	opacity?: NumberSignal;
+	/** 0..1 dry-brush breakup along the edges. */
+	grain?: number;
+	/** 0..1 darkening toward the edges, like wet media. */
+	wetness?: number;
+	blend?: BlendMode;
+}
+/** Paint one parametric line as a GPU brush stroke. */
+export declare function stroke(line: ParametricLine, style?: StrokeStyle, options?: {
+	samples?: number;
+	seed?: string;
+}): StrokeMark;
+/** Paint many parametric lines with one style. */
+export declare function strokes(lines: ParametricLine[], style?: StrokeStyle, options?: {
+	samples?: number;
+	seed?: string;
+}): StrokeMark[];
+/**
+ * Wrap a width signal with smooth tapering toward both ends, like a brush
+ * lifting off the paper. `amount` 0 is no taper, 1 is a full point at ends.
+ */
+export declare function taper(width: NumberSignal, amount?: number): (context: Progress) => number;
+export interface PolygonStyle {
+	color?: ColorValue;
+	opacity?: number;
+	blend?: BlendMode;
+}
+/** A filled simple polygon from explicit points. */
+export declare function polygon(points: Vec2[], style?: PolygonStyle): PolygonMark;
+/** A filled regular polygon. */
+export declare function regularPolygon(sides: number, radius: number, style?: PolygonStyle & {
+	center?: Vec2;
+	rotate?: number;
+}): PolygonMark;
+/**
+ * An organic closed blob: a circle whose radius wobbles deterministically.
+ * `wobble` 0 is a circle; 0.5 is strongly irregular.
+ */
+export declare function blob(seed: string, options?: {
+	center?: Vec2;
+	radius?: number;
+	wobble?: number;
+	lobes?: number;
+	vertices?: number;
+}, style?: PolygonStyle): PolygonMark;
 export declare const dither: (strength?: number, scale?: number) => PostEffect;
 export declare const chromaticAberration: (amount?: number, angle?: number) => PostEffect;
 export declare const grain: (amount?: number, scale?: number, seed?: number) => PostEffect;
@@ -376,6 +526,8 @@ interface InstanceRepeatOptions<Attributes extends Record<string, unknown>> {
 declare class ArtworkBuilder {
 	private construction;
 	private brushes;
+	private strokeStyles;
+	private extraPolygons;
 	private effects;
 	private background;
 	private framing;
@@ -387,6 +539,10 @@ declare class ArtworkBuilder {
 	construct(...lines: ParametricLine[]): this;
 	repeat<Attributes extends Record<string, unknown> = Record<string, unknown>>(shape: ParametricLine, options: RepeatOptions | InstanceRepeatOptions<Attributes>): this;
 	brush(...brushes: Brush[]): this;
+	/** Paint every constructed line as a GPU brush stroke. */
+	stroke(...styles: StrokeStyle[]): this;
+	/** Add filled polygon marks (see polygon(), regularPolygon(), blob()). */
+	polygons(...marks: PolygonMark[]): this;
 	post(...effects: PostEffect[]): this;
 	build(options?: {
 		samples?: number;

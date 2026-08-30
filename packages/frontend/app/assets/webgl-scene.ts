@@ -14,13 +14,17 @@ void main() {
 
 const pointFragment = `#version 300 es
 precision highp float; in vec4 v_color; flat in float v_softness; out vec4 outputColor;
+uniform float u_multiply;
 void main() {
   float d = length(gl_PointCoord - vec2(0.5));
   float edge = v_softness <= 0.0
     ? 1.0 - step(0.5, d)
     : 1.0 - smoothstep(0.5 - fwidth(d) * v_softness, 0.5, d);
   if (edge <= 0.0) discard;
-  outputColor = vec4(v_color.rgb, v_color.a * edge);
+  float alpha = v_color.a * edge;
+  outputColor = u_multiply > 0.5
+    ? vec4(mix(vec3(1.0), v_color.rgb, alpha), 1.0)
+    : vec4(v_color.rgb, alpha);
 }`
 
 const shapeVertex = `#version 300 es
@@ -34,7 +38,54 @@ void main() {
 
 const shapeFragment = `#version 300 es
 precision highp float; in vec4 v_color; out vec4 outputColor;
-void main() { outputColor = v_color; }`
+uniform float u_multiply;
+void main() {
+  outputColor = u_multiply > 0.5
+    ? vec4(mix(vec3(1.0), v_color.rgb, v_color.a), 1.0)
+    : v_color;
+}`
+
+const strokeVertex = `#version 300 es
+in vec2 a_position; in vec4 a_color; in float a_across; in float a_along; in vec3 a_media;
+uniform vec2 u_aspect; uniform vec2 u_cameraCenter; uniform vec2 u_cameraScale;
+out vec4 v_color; out float v_across; out float v_along; flat out vec3 v_media;
+void main() {
+  vec2 world = (a_position - u_cameraCenter) * u_cameraScale;
+  gl_Position = vec4(world.x * 2.0 * u_aspect.x, -world.y * 2.0 * u_aspect.y, 0.0, 1.0);
+  v_color = a_color;
+  v_across = a_across;
+  v_along = a_along;
+  v_media = a_media;
+}`
+
+const strokeFragment = `#version 300 es
+precision highp float;
+in vec4 v_color; in float v_across; in float v_along; flat in vec3 v_media;
+uniform float u_multiply;
+out vec4 outputColor;
+float strokeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + v_media.z * 17.31) * 43758.5453123); }
+void main() {
+  float grain = clamp(v_media.x, 0.0, 1.0);
+  float wetness = clamp(v_media.y, 0.0, 1.0);
+  float edge = abs(v_across);
+  // Anti-aliased stroke boundary.
+  float body = 1.0 - smoothstep(1.0 - fwidth(v_across) * 1.5, 1.0, edge);
+  if (body <= 0.0) discard;
+  // Dry-brush breakup: streaks along the stroke, strongest near the edges.
+  float alpha = v_color.a * body;
+  if (grain > 0.0) {
+    float streak = strokeHash(vec2(floor(v_across * 14.0), floor(v_along * 90.0)));
+    float speckle = strokeHash(vec2(floor(v_along * 400.0), floor(v_across * 40.0)));
+    float breakup = smoothstep(1.0 - grain, 1.0, mix(streak, speckle, 0.35) * (0.45 + 0.55 * edge));
+    alpha *= 1.0 - breakup;
+  }
+  if (alpha <= 0.003) discard;
+  // Wet-edge darkening: pigment pools toward the boundary.
+  vec3 tone = v_color.rgb * (1.0 - wetness * 0.45 * smoothstep(0.35, 1.0, edge));
+  outputColor = u_multiply > 0.5
+    ? vec4(mix(vec3(1.0), tone, alpha), 1.0)
+    : vec4(tone, alpha);
+}`
 
 const postVertex = `#version 300 es
 in vec2 a_position; out vec2 v_uv;
@@ -80,10 +131,13 @@ export class WebGlSceneRenderer {
   readonly gl: WebGL2RenderingContext
   readonly pointProgram: WebGLProgram
   readonly shapeProgram: WebGLProgram
+  readonly strokeProgram: WebGLProgram
   readonly pointBuffer: WebGLBuffer
   readonly shapeBuffer: WebGLBuffer
+  readonly strokeBuffer: WebGLBuffer
   readonly pointVao: WebGLVertexArrayObject
   readonly shapeVao: WebGLVertexArrayObject
+  readonly strokeVao: WebGLVertexArrayObject
   readonly postProgram: WebGLProgram
   readonly postBuffer: WebGLBuffer
   readonly postVao: WebGLVertexArrayObject
@@ -91,8 +145,10 @@ export class WebGlSceneRenderer {
   readonly texture: WebGLTexture
   private pointValues = new Float32Array(0)
   private shapeValues = new Float32Array(0)
+  private strokeValues = new Float32Array(0)
   private pointBufferBytes = 0
   private shapeBufferBytes = 0
+  private strokeBufferBytes = 0
   private framebufferWidth = 0
   private framebufferHeight = 0
 
@@ -102,11 +158,14 @@ export class WebGlSceneRenderer {
     this.gl = gl
     this.pointProgram = createProgram(gl, pointVertex, pointFragment)
     this.shapeProgram = createProgram(gl, shapeVertex, shapeFragment)
+    this.strokeProgram = createProgram(gl, strokeVertex, strokeFragment)
     this.postProgram = createProgram(gl, postVertex, postFragment)
     this.pointBuffer = gl.createBuffer()!
     this.shapeBuffer = gl.createBuffer()!
+    this.strokeBuffer = gl.createBuffer()!
     this.pointVao = gl.createVertexArray()!
     this.shapeVao = gl.createVertexArray()!
+    this.strokeVao = gl.createVertexArray()!
     this.postBuffer = gl.createBuffer()!
     this.postVao = gl.createVertexArray()!
     this.framebuffer = gl.createFramebuffer()!
@@ -128,15 +187,32 @@ export class WebGlSceneRenderer {
     gl.clearColor(scene.background.r, scene.background.g, scene.background.b, scene.background.a)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
-    if (scene.rectangles.length) this.drawRectangles(scene)
-    if (scene.paths.length) this.drawPaths(scene)
-    if (scene.points.length) this.drawPoints(scene)
+    let strokes = scene.strokes ?? []
+    let polygons = scene.polygons ?? []
+    for (let multiply of [false, true]) {
+      this.setBlend(multiply)
+      let rectangles = scene.rectangles.filter((mark) => (mark.blend === 'multiply') === multiply)
+      let polygonMarks = polygons.filter((mark) => (mark.blend === 'multiply') === multiply)
+      let paths = scene.paths.filter((mark) => (mark.blend === 'multiply') === multiply)
+      let strokeMarks = strokes.filter((mark) => (mark.blend === 'multiply') === multiply)
+      let points = scene.points.filter((mark) => (mark.blend === 'multiply') === multiply)
+      if (rectangles.length) this.drawRectangles(rectangles, scene, multiply)
+      if (polygonMarks.length) this.drawPolygons(polygonMarks, scene, multiply)
+      if (paths.length) this.drawPaths(paths, scene, multiply)
+      if (strokeMarks.length) this.drawStrokes(strokeMarks, scene, multiply)
+      if (points.length) this.drawPoints(points, scene, multiply)
+    }
     if (hasEffects) this.drawPost(scene)
     if (synchronize) gl.finish()
     else gl.flush()
-    return scene.points.length + scene.rectangles.length + scene.paths.length
+    return scene.points.length + scene.rectangles.length + scene.paths.length + strokes.length + polygons.length
+  }
+
+  private setBlend(multiply: boolean) {
+    let { gl } = this
+    if (multiply) gl.blendFunc(gl.DST_COLOR, gl.ZERO)
+    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
   }
 
   sampleColors(columns = 6, rows = 8): SampledColor[] {
@@ -163,8 +239,11 @@ export class WebGlSceneRenderer {
     let { gl } = this
     gl.deleteBuffer(this.pointBuffer)
     gl.deleteBuffer(this.shapeBuffer)
+    gl.deleteBuffer(this.strokeBuffer)
     gl.deleteVertexArray(this.pointVao)
     gl.deleteVertexArray(this.shapeVao)
+    gl.deleteVertexArray(this.strokeVao)
+    gl.deleteProgram(this.strokeProgram)
     gl.deleteBuffer(this.postBuffer)
     gl.deleteVertexArray(this.postVao)
     gl.deleteFramebuffer(this.framebuffer)
@@ -174,12 +253,12 @@ export class WebGlSceneRenderer {
     gl.deleteProgram(this.postProgram)
   }
 
-  private drawPoints(scene: Scene) {
+  private drawPoints(points: Scene['points'], scene: Scene, multiply: boolean) {
     let { gl } = this
-    let length = scene.points.length * 8
+    let length = points.length * 8
     this.pointValues = ensureCapacity(this.pointValues, length)
-    for (let index = 0; index < scene.points.length; index++) {
-      let point = scene.points[index]
+    for (let index = 0; index < points.length; index++) {
+      let point = points[index]
       let offset = index * 8
       this.pointValues[offset] = point.position.x
       this.pointValues[offset + 1] = point.position.y
@@ -195,20 +274,21 @@ export class WebGlSceneRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.pointBuffer)
     this.pointBufferBytes = uploadBuffer(gl, this.pointValues, length, this.pointBufferBytes)
     gl.uniform2f(gl.getUniformLocation(this.pointProgram, 'u_viewport'), this.canvas.width, this.canvas.height)
+    uniform1f(gl, this.pointProgram, 'u_multiply', multiply ? 1 : 0)
     this.cameraUniforms(this.pointProgram, scene)
     attribute(gl, this.pointProgram, 'a_position', 2, 32, 0)
     attribute(gl, this.pointProgram, 'a_radius', 1, 32, 8)
     attribute(gl, this.pointProgram, 'a_softness', 1, 32, 12)
     attribute(gl, this.pointProgram, 'a_color', 4, 32, 16)
-    gl.drawArrays(gl.POINTS, 0, scene.points.length)
+    gl.drawArrays(gl.POINTS, 0, points.length)
     gl.bindVertexArray(null)
   }
 
-  private drawRectangles(scene: Scene) {
-    let length = scene.rectangles.length * 6 * 6
+  private drawRectangles(rectangles: Scene['rectangles'], scene: Scene, multiply: boolean) {
+    let length = rectangles.length * 6 * 6
     this.shapeValues = ensureCapacity(this.shapeValues, length)
     let offset = 0
-    for (let mark of scene.rectangles) {
+    for (let mark of rectangles) {
       let { x, y, width, height } = mark.bounds
       offset = writeShapeVertex(this.shapeValues, offset, x, y, mark.color)
       offset = writeShapeVertex(this.shapeValues, offset, x + width, y, mark.color)
@@ -217,23 +297,61 @@ export class WebGlSceneRenderer {
       offset = writeShapeVertex(this.shapeValues, offset, x + width, y, mark.color)
       offset = writeShapeVertex(this.shapeValues, offset, x + width, y + height, mark.color)
     }
-    this.drawShapeBuffer(length, glMode(this.gl, 'triangles'), scene)
+    this.drawShapeBuffer(length, glMode(this.gl, 'triangles'), scene, multiply)
   }
 
-  private drawPaths(scene: Scene) {
-    let length = scene.paths.reduce((sum, path) => sum + path.points.length * 6, 0)
+  private drawPolygons(polygons: NonNullable<Scene['polygons']>, scene: Scene, multiply: boolean) {
+    let triangles = polygons.map((mark) => triangulatePolygon(mark.points))
+    let length = triangles.reduce((sum, indices) => sum + indices.length * 6, 0)
     this.shapeValues = ensureCapacity(this.shapeValues, length)
     let offset = 0
-    for (let path of scene.paths) {
-      for (let point of path.points) offset = writeShapeVertex(this.shapeValues, offset, point.x, point.y, path.color)
+    for (let [markIndex, mark] of polygons.entries()) {
+      for (let index of triangles[markIndex]) {
+        let point = mark.points[index]
+        offset = writeShapeVertex(this.shapeValues, offset, point.x, point.y, mark.color)
+      }
     }
-    this.drawShapeBuffer(length, glMode(this.gl, 'line-strip'), scene)
+    this.drawShapeBuffer(length, glMode(this.gl, 'triangles'), scene, multiply)
   }
 
-  private drawShapeBuffer(length: number, mode: number, scene: Scene) {
+  private drawPaths(paths: Scene['paths'], scene: Scene, multiply: boolean) {
+    let length = paths.reduce((sum, path) => sum + path.points.length * 6, 0)
+    this.shapeValues = ensureCapacity(this.shapeValues, length)
+    let offset = 0
+    for (let path of paths) {
+      for (let point of path.points) offset = writeShapeVertex(this.shapeValues, offset, point.x, point.y, path.color)
+    }
+    this.drawShapeBuffer(length, glMode(this.gl, 'line-strip'), scene, multiply)
+  }
+
+  private drawStrokes(strokes: NonNullable<Scene['strokes']>, scene: Scene, multiply: boolean) {
+    let { gl } = this
+    let floats = 0
+    for (let mark of strokes) floats += Math.max(0, mark.points.length - 1) * 6 * strokeFloats
+    this.strokeValues = ensureCapacity(this.strokeValues, floats)
+    let offset = 0
+    for (let mark of strokes) offset = writeStrokeVertices(this.strokeValues, offset, mark)
+    gl.useProgram(this.strokeProgram)
+    this.cameraUniforms(this.strokeProgram, scene)
+    uniform1f(gl, this.strokeProgram, 'u_multiply', multiply ? 1 : 0)
+    gl.bindVertexArray(this.strokeVao)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.strokeBuffer)
+    this.strokeBufferBytes = uploadBuffer(gl, this.strokeValues, offset, this.strokeBufferBytes)
+    let stride = strokeFloats * 4
+    attribute(gl, this.strokeProgram, 'a_position', 2, stride, 0)
+    attribute(gl, this.strokeProgram, 'a_color', 4, stride, 8)
+    attribute(gl, this.strokeProgram, 'a_across', 1, stride, 24)
+    attribute(gl, this.strokeProgram, 'a_along', 1, stride, 28)
+    attribute(gl, this.strokeProgram, 'a_media', 3, stride, 32)
+    gl.drawArrays(gl.TRIANGLES, 0, offset / strokeFloats)
+    gl.bindVertexArray(null)
+  }
+
+  private drawShapeBuffer(length: number, mode: number, scene: Scene, multiply: boolean) {
     let { gl } = this
     gl.useProgram(this.shapeProgram)
     this.cameraUniforms(this.shapeProgram, scene)
+    uniform1f(gl, this.shapeProgram, 'u_multiply', multiply ? 1 : 0)
     gl.bindVertexArray(this.shapeVao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.shapeBuffer)
     this.shapeBufferBytes = uploadBuffer(gl, this.shapeValues, length, this.shapeBufferBytes)
@@ -289,6 +407,115 @@ export class WebGlSceneRenderer {
 }
 
 function quantize(value: number) { return Math.min(255, Math.round(value / 16) * 16) }
+
+/** Floats per stroke vertex: position(2) color(4) across(1) along(1) media(3). */
+const strokeFloats = 11
+
+/** Extrude a stroke centerline into triangles with per-vertex width and color. */
+function writeStrokeVertices(values: Float32Array, offset: number, mark: import('../generative/types.ts').StrokeMark): number {
+  let { points, widths, colors } = mark
+  if (points.length < 2) return offset
+  let grain = mark.grain ?? 0
+  let wetness = mark.wetness ?? 0
+  let seed = mark.seed ?? 0
+  let count = points.length
+  let write = (index: number, side: number) => {
+    let point = points[index]
+    let normal = strokeNormal(points, index)
+    let width = (widths[index] ?? widths[widths.length - 1] ?? 0) / 2
+    let colorValue = colors[index] ?? colors[colors.length - 1]
+    values[offset++] = point.x + normal.x * width * side
+    values[offset++] = point.y + normal.y * width * side
+    values[offset++] = colorValue.r
+    values[offset++] = colorValue.g
+    values[offset++] = colorValue.b
+    values[offset++] = colorValue.a
+    values[offset++] = side
+    values[offset++] = index / (count - 1)
+    values[offset++] = grain
+    values[offset++] = wetness
+    values[offset++] = seed
+  }
+  for (let index = 0; index < count - 1; index++) {
+    write(index, -1)
+    write(index + 1, -1)
+    write(index, 1)
+    write(index, 1)
+    write(index + 1, -1)
+    write(index + 1, 1)
+  }
+  return offset
+}
+
+function strokeNormal(points: Array<{ x: number; y: number }>, index: number): { x: number; y: number } {
+  let previous = points[Math.max(0, index - 1)]
+  let next = points[Math.min(points.length - 1, index + 1)]
+  let tangentX = next.x - previous.x
+  let tangentY = next.y - previous.y
+  let length = Math.hypot(tangentX, tangentY)
+  if (length < 1e-9) return { x: 0, y: 0 }
+  return { x: -tangentY / length, y: tangentX / length }
+}
+
+/**
+ * Ear-clipping triangulation for simple polygons. Returns indices into the
+ * point array. Falls back to a triangle fan for degenerate input.
+ */
+export function triangulatePolygon(points: Array<{ x: number; y: number }>): number[] {
+  let count = points.length
+  if (count < 3) return []
+  let indices: number[] = []
+  let remaining = points.map((_, index) => index)
+  // Determine winding so ear tests are orientation-independent.
+  let area = 0
+  for (let index = 0; index < count; index++) {
+    let current = points[index]
+    let next = points[(index + 1) % count]
+    area += current.x * next.y - next.x * current.y
+  }
+  let winding = area >= 0 ? 1 : -1
+  let guard = 0
+  while (remaining.length > 3 && guard < count * count) {
+    guard++
+    let clipped = false
+    for (let slot = 0; slot < remaining.length; slot++) {
+      let previous = remaining[(slot + remaining.length - 1) % remaining.length]
+      let current = remaining[slot]
+      let next = remaining[(slot + 1) % remaining.length]
+      let a = points[previous]
+      let b = points[current]
+      let c = points[next]
+      let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+      if (cross * winding <= 1e-12) continue
+      let contains = remaining.some((other) => {
+        if (other === previous || other === current || other === next) return false
+        return pointInTriangle(points[other], a, b, c)
+      })
+      if (contains) continue
+      indices.push(previous, current, next)
+      remaining.splice(slot, 1)
+      clipped = true
+      break
+    }
+    if (!clipped) break
+  }
+  if (remaining.length === 3) {
+    indices.push(remaining[0], remaining[1], remaining[2])
+  } else if (remaining.length > 3) {
+    // Degenerate polygon: fall back to a fan so something reasonable renders.
+    for (let slot = 1; slot < remaining.length - 1; slot++) indices.push(remaining[0], remaining[slot], remaining[slot + 1])
+  }
+  return indices
+}
+
+function pointInTriangle(point: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }, c: { x: number; y: number }): boolean {
+  let d1 = (point.x - b.x) * (a.y - b.y) - (a.x - b.x) * (point.y - b.y)
+  let d2 = (point.x - c.x) * (b.y - c.y) - (b.x - c.x) * (point.y - c.y)
+  let d3 = (point.x - a.x) * (c.y - a.y) - (c.x - a.x) * (point.y - a.y)
+  let hasNegative = d1 < 0 || d2 < 0 || d3 < 0
+  let hasPositive = d1 > 0 || d2 > 0 || d3 > 0
+  return !(hasNegative && hasPositive)
+}
 
 function resolveEffects(effects: Scene['effects']): Record<string, number> {
   let output = {

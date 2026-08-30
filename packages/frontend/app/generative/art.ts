@@ -1,4 +1,6 @@
 import type { Brush } from './brushes.ts'
+import { stroke, type StrokeStyle } from './strokes.ts'
+import type { PolygonMark } from './types.ts'
 import { repeatAlong, repeatInstances, type ConstructionInstance, type InstanceTransform, type ParametricLine } from './lines.ts'
 import { post } from './post.ts'
 import { scene } from './scene.ts'
@@ -24,6 +26,8 @@ interface InstanceRepeatOptions<Attributes extends Record<string, unknown>> {
 class ArtworkBuilder {
   private construction: ParametricLine[] = []
   private brushes: Brush[] = []
+  private strokeStyles: StrokeStyle[] = []
+  private extraPolygons: PolygonMark[] = []
   private effects: PostEffect[] = []
   private background: ColorValue = '#ffffff'
   private framing: { center?: Vec2; scale?: number | Vec2 } = {}
@@ -58,6 +62,18 @@ class ArtworkBuilder {
     return this
   }
 
+  /** Paint every constructed line as a GPU brush stroke. */
+  stroke(...styles: StrokeStyle[]): this {
+    this.strokeStyles.push(...(styles.length > 0 ? styles : [{}]))
+    return this
+  }
+
+  /** Add filled polygon marks (see polygon(), regularPolygon(), blob()). */
+  polygons(...marks: PolygonMark[]): this {
+    this.extraPolygons.push(...marks)
+    return this
+  }
+
   post(...effects: PostEffect[]): this {
     this.effects.push(...effects)
     return this
@@ -73,6 +89,15 @@ class ArtworkBuilder {
         }),
       ),
     )
+    output.strokes = this.construction.flatMap((line, lineIndex) =>
+      this.strokeStyles.map((style, styleIndex) =>
+        stroke(line, style, {
+          samples: options.samples,
+          seed: `${options.seed ?? currentArtworkSeed()}:stroke:${lineIndex}:${styleIndex}`,
+        }),
+      ),
+    )
+    output.polygons = [...this.extraPolygons]
     let scale = typeof this.framing.scale === 'number'
       ? { x: this.framing.scale, y: this.framing.scale }
       : this.framing.scale ?? { x: 1, y: 1 }
