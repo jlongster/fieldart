@@ -98,6 +98,9 @@ class WorkspaceController {
     let source = decodeSource(value)
     reconcileArtworkSession(source)
     this.replaceSource(source, url.searchParams.get('name') ?? '', false)
+    // The conversation panel is always visible; reconnect a restored session.
+    let sessionID = artworkSession(source)
+    if (sessionID) this.connectConversation(sessionID).catch(() => {})
   }
 
   stop() {
@@ -620,7 +623,7 @@ class WorkspaceController {
       // socket carries the tool RPC, so it must stay up even when the
       // conversation panel is closed (for example during sidebar prompts).
       if (this.conversationSessionID !== sessionID) return
-      if (workspaceStore.get(workspaceAtom).showConversation) updateWorkspace({ conversationStatus: 'Reconnecting…' })
+      updateWorkspace({ conversationStatus: 'Reconnecting…' })
       this.conversationReconnect = setTimeout(() => this.connectConversation(sessionID), 1_000)
     })
     return this.conversationReady
@@ -803,8 +806,9 @@ class WorkspaceController {
   private reapplyArtworkTheme() {
     let state = workspaceStore.get(workspaceAtom)
     let theme = deriveArtworkTheme(this.themeColors, state.themeConfiguration, state.themeColorOverrides)
+    // The chrome uses a fixed neutral palette; artwork-derived theme values
+    // feed the Colors devtool and diff rendering through state only.
     document.documentElement.dataset.theme = theme.mode
-    for (let [name, value] of Object.entries(theme.variables)) document.documentElement.style.setProperty(name, value)
     updateWorkspace({
       themeMode: theme.mode,
       themeTemperature: theme.temperature,

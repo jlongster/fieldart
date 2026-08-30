@@ -19,38 +19,46 @@ export function FieldnoteApp() {
   let groups = parameterGroups(definitions)
   return (
     <main className="workspace">
-      <div className={`body-grid ${state.showCode || state.showConversation || state.showColors ? 'with-side-panel' : ''}`}>
-        <section aria-label="Artwork preview" className="artwork-preview" ref={workspaceController.setViewport}>
-          <div className={`artwork-frame ${state.renderProcessing ? 'processing' : ''}`}>
-            {state.renderNotice && <div className={`render-notice ${state.renderFailed ? 'failed' : ''}`} role={state.renderFailed ? 'alert' : 'status'} aria-live="polite"><span className="render-notice-dot" />{state.renderNotice}</div>}
-            <canvas key={state.canvasGeneration} aria-label={`Generated ${state.name || 'artwork'} artwork`} ref={workspaceController.setCanvas} />
-          </div>
-        </section>
-        <aside aria-label="Study controls" className="controls">
-          <div className="study-intro">
-            <StudyIdentity name={state.name || state.definition?.id || 'Loading study'} editing={state.editingName} draft={state.draftName} />
-            <p>URL source preview. Every seed is repeatable.</p>
-            <div className="study-actions">
-              <button onClick={() => workspaceController.toggleCode()}>Code</button>
-              <button onClick={() => workspaceController.toggleConversation()}>Conversation</button>
-              <button onClick={() => workspaceController.toggleColors()}>Colors</button>
-            </div>
-          </div>
-          <ArtworkPrompt id="artwork-prompt" text={state.promptText} pending={state.promptPending} ready={Boolean(state.definition)} inactive={state.showConversation} focusTargetID="conversation-artwork-prompt" />
+      <section aria-label="Artwork preview" className="stage" ref={workspaceController.setViewport}>
+        <div className={`artwork-frame ${state.renderProcessing ? 'processing' : ''}`}>
+          {state.renderNotice && <div className={`render-notice ${state.renderFailed ? 'failed' : ''}`} role={state.renderFailed ? 'alert' : 'status'} aria-live="polite"><span className="render-notice-dot" />{state.renderNotice}</div>}
+          <canvas key={state.canvasGeneration} aria-label={`Generated ${state.name || 'artwork'} artwork`} ref={workspaceController.setCanvas} />
+        </div>
+      </section>
+
+      <div className="panel title-panel">
+        <div className="kicker">Study</div>
+        <StudyIdentity name={state.name || state.definition?.id || 'Loading study'} editing={state.editingName} draft={state.draftName} />
+        <div className="title-meta">every seed repeatable</div>
+      </div>
+
+      <nav aria-label="Study actions" className="panel verb-panel">
+        <button onClick={() => workspaceController.toggleCode()}>Code</button>
+        <button onClick={() => workspaceController.toggleColors()}>Colors</button>
+        <button onClick={() => workspaceController.newSeed()}>New seed</button>
+        <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
+      </nav>
+
+      <aside aria-label="Study controls" className="panel rail">
+        <div className="rail-head">
+          <b>Parameters</b>
+          <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
+        </div>
+        <div className="rail-cells">
           {groups.map(([group, entries]) => <ControlGroup key={group} title={group}>
             {entries.filter(([key]) => key !== 'seed').map(([key, definition]) => <ParameterControl key={key} parameterKey={key} definition={definition} value={state.parameters[key]} />)}
           </ControlGroup>)}
-          <ControlGroup title="Variation"><button onClick={() => workspaceController.newSeed()}>New seed</button></ControlGroup>
-          <div className="bottom-actions">
-            <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
-            <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
-          </div>
-          <p className="export-detail">3300 × 5100 px · sRGB PNG</p>
-          <button className="debug-action" onClick={() => workspaceController.toggleDebug()}>Debug</button>
-        </aside>
-        {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
-        {state.showConversation && <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />}
-        {state.showColors && <ColorsPanel mode={state.themeMode} temperature={state.themeTemperature} chroma={state.themeChroma} chromaFactor={state.themeChromaFactor} tintAmount={state.themeTintAmount} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
+        </div>
+      </aside>
+
+      <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />
+
+      {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
+      {state.showColors && <ColorsPanel mode={state.themeMode} temperature={state.themeTemperature} chroma={state.themeChroma} chromaFactor={state.themeChromaFactor} tintAmount={state.themeTintAmount} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
+
+      <div className="whisper">
+        <span>3300 × 5100 · sRGB PNG</span>
+        <button onClick={() => workspaceController.toggleDebug()}>debug</button>
       </div>
       {state.showDebug && <DebugPanel />}
     </main>
@@ -60,8 +68,8 @@ export function FieldnoteApp() {
 function ConversationPanel({ events, status, resetting, themeMode, promptText, promptPending, promptReady }: { events: ConversationEvent[]; status: string; resetting: boolean; themeMode: 'light' | 'dark'; promptText: string; promptPending: boolean; promptReady: boolean }) {
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
-  return <section aria-label="OpenCode conversation" className="conversation-panel">
-    <header><strong>Conversation</strong><div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button><button onClick={() => workspaceController.toggleConversation()}>Close</button></div></header>
+  return <section aria-label="Conversation" className="panel thread">
+    <header><strong>Conversation</strong><div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div></header>
     <div className="conversation-list" ref={workspaceController.setConversationList}>
       <div className="conversation-content" ref={workspaceController.setConversationContent}>
         {status && <p className="conversation-status">{status}</p>}
@@ -73,7 +81,7 @@ function ConversationPanel({ events, status, resetting, themeMode, promptText, p
       </div>
     </div>
     <div className="conversation-prompt">
-      <ArtworkPrompt id="conversation-artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
+      <ArtworkPrompt id="artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
     </div>
   </section>
 }
@@ -160,8 +168,8 @@ const Markdown = memo(function Markdown({ text, streaming }: { text: string; str
   return <Streamdown className="conversation-markdown" controls={false} mode={streaming ? 'streaming' : 'static'}>{text}</Streamdown>
 })
 
-function ArtworkPrompt({ id, text, pending, ready, inactive = false, focusTargetID }: { id: string; text: string; pending: boolean; ready: boolean; inactive?: boolean; focusTargetID?: string }) {
-  let disabled = pending || !ready || inactive
+function ArtworkPrompt({ id, text, pending, ready }: { id: string; text: string; pending: boolean; ready: boolean }) {
+  let disabled = pending || !ready
   return <form className={`artwork-prompt ${disabled ? 'disabled' : ''} ${pending ? 'processing' : ''}`} onSubmit={(event) => { event.preventDefault(); workspaceController.promptArtwork() }}>
     <label className="sr-only" htmlFor={id}>Describe how to change the artwork</label>
     <textarea
@@ -187,25 +195,7 @@ function ArtworkPrompt({ id, text, pending, ready, inactive = false, focusTarget
             <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M3 8h9M8.5 4.5 12 8l-3.5 3.5" /></svg>
           </button>}
     </div>
-    {inactive && focusTargetID && <button type="button" className="artwork-prompt-redirect" aria-label="Focus conversation prompt" onClick={() => focusPrompt(focusTargetID)} />}
   </form>
-}
-
-function focusPrompt(id: string) {
-  let input = document.getElementById(id)
-  input?.focus()
-  if (!input || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  input.closest('.artwork-prompt')?.animate([
-    { transform: 'translateY(0)', easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
-    { transform: 'translateY(-44px)', offset: 0.18, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
-    { transform: 'translateY(0)', offset: 0.36, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
-    { transform: 'translateY(-25px)', offset: 0.51, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
-    { transform: 'translateY(0)', offset: 0.66, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
-    { transform: 'translateY(-12px)', offset: 0.77, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
-    { transform: 'translateY(0)', offset: 0.88, easing: 'cubic-bezier(0.16, 0.8, 0.3, 1)' },
-    { transform: 'translateY(-4px)', offset: 0.94, easing: 'cubic-bezier(0.7, 0, 0.84, 0.2)' },
-    { transform: 'translateY(0)' },
-  ], { duration: 1500 })
 }
 
 function DebugPanel() {
