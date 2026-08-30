@@ -9,6 +9,7 @@ import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
 import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type ConversationEvent } from './assets/conversation-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
+import { OklchColorPicker } from './assets/color-picker/OklchColorPicker.tsx'
 import './styles.css'
 
 export function FieldnoteApp() {
@@ -287,47 +288,36 @@ function NumericParameterControl({ parameterKey, definition, value }: { paramete
 function OklchColorControl({ parameterKey, label, value }: { parameterKey: string; label: string; value: string }) {
   return <div className="color-control color-space-control">
     <span>{label}</span>
-    <OklchPicker id={parameterKey} label={label} title="OKLCH" value={value} onChange={(next) => workspaceController.setParameter(parameterKey, next)} />
+    <OklchPicker label={label} value={value} onChange={(next) => workspaceController.setParameter(parameterKey, next)} />
   </div>
 }
 
-function OklchPicker({ id, label, title, value, lockLightness = false, lockHue = false, onChange }: { id: string; label: string; title: string; value: string; lockLightness?: boolean; lockHue?: boolean; onChange(value: string): void }) {
+function OklchPicker({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
   let resolved = safeOklch(value)
-  let alpha = resolved.alpha ?? 1
-  let update = (next: { l?: number; c?: number; h?: number; alpha?: number }) => onChange(formatOklch({ ...resolved, ...next, ...(lockLightness ? { l: resolved.l } : {}), ...(lockHue ? { h: resolved.h } : {}) }))
-  let updatePlane = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.type === 'pointermove' && event.buttons === 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    let bounds = event.currentTarget.getBoundingClientRect()
-    update({ c: clamp((event.clientX - bounds.left) / bounds.width, 0, 1) * 0.3, ...(lockLightness ? {} : { l: 1 - clamp((event.clientY - bounds.top) / bounds.height, 0, 1) }) })
-  }
-  let gamut = isInSrgbGamut(oklch(resolved.l, resolved.c, resolved.h, alpha))
-  let gamutPath = oklchGamutPath(resolved.h)
+  let [inputMode, setInputMode] = useState<'hex' | 'lch'>('lch')
+  let [chartMode, setChartMode] = useState<'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness'>('auto')
+  let [modifier, setModifier] = useState<'shift' | undefined>(undefined)
+  let [hueGeneratorOpen, setHueGeneratorOpen] = useState(false)
+  // Alpha is preserved across edits; the picker itself works in opaque OKLCH.
+  let apply = (next: { l: number; c: number; h: number }) => onChange(formatOklch({ ...next, alpha: resolved.alpha }))
   return <ColorPopover label={`Open ${label} color picker`} swatch={cssRgb(value)}>
-    <div className="color-picker-head"><strong>{title}</strong><span className={gamut ? 'gamut-ok' : 'gamut-mapped'}>{lockLightness ? `L ${Math.round(resolved.l * 100)} locked` : lockHue ? `H ${Math.round(resolved.h)} locked` : gamut ? 'sRGB' : 'Mapped to sRGB'}</span></div>
-    <div aria-label={`${label} lightness and chroma`} className={`oklch-plane ${lockLightness ? 'lightness-locked' : ''}`} style={{ '--picker-hue': resolved.h } as React.CSSProperties} onPointerDown={updatePlane} onPointerMove={updatePlane}>
-      <svg aria-hidden="true" className="oklch-gamut-map" viewBox="0 0 100 100" preserveAspectRatio="none">
-        <defs><pattern id={`gamut-hatch-${id}`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="4" /></pattern></defs>
-        <path className="oklch-out-of-gamut" d={`${gamutPath} L 100 100 L 100 0 Z`} fill={`url(#gamut-hatch-${id})`} />
-        <path className="oklch-gamut-edge" d={gamutPath} />
-      </svg>
-      <span className="oklch-plane-cursor" style={{ left: `${Math.min(100, resolved.c / 0.3 * 100)}%`, top: `${(1 - resolved.l) * 100}%`, background: cssRgb(value) }} />
-    </div>
-    <PickerRange label={`${label} hue`} short="H" value={resolved.h} minimum={0} maximum={360} step={1} className="hue-range" disabled={lockHue} onChange={(h) => update({ h })} />
-    <PickerRange label={`${label} alpha`} short="A" value={alpha * 100} minimum={0} maximum={100} step={1} className="alpha-range" style={{ '--alpha-color': cssRgb(formatOklch({ ...resolved, alpha: 1 })) } as React.CSSProperties} onChange={(nextAlpha) => update({ alpha: nextAlpha / 100 })} />
-    <div className="oklch-channels">
-      <ChannelInput label="L" value={resolved.l * 100} maximum={100} disabled={lockLightness} onChange={(l) => update({ l: l / 100 })} />
-      <ChannelInput label="C" value={resolved.c} maximum={0.3} step={0.001} onChange={(c) => update({ c })} />
-      <ChannelInput label="H" value={resolved.h} maximum={360} disabled={lockHue} onChange={(h) => update({ h })} />
-      <ChannelInput label="A" value={alpha * 100} maximum={100} onChange={(nextAlpha) => update({ alpha: nextAlpha / 100 })} />
-    </div>
-    <input className="color-value-input" type="text" aria-label={`${label} color`} value={value} onChange={(event) => {
-      if (!lockLightness && !lockHue) onChange(event.currentTarget.value)
-      else {
-        let parsed = safeOklch(event.currentTarget.value)
-        update({ l: parsed.l, c: parsed.c, h: parsed.h, alpha: parsed.alpha })
-      }
-    }} />
+    <OklchColorPicker
+      value={{ l: resolved.l, c: resolved.c, h: resolved.h }}
+      inputMode={inputMode}
+      chartMode={chartMode}
+      modifier={modifier}
+      hueGeneratorOpen={hueGeneratorOpen}
+      onChange={apply}
+      onPreviewChange={apply}
+      onInputModeChange={setInputMode}
+      onChartModeChange={setChartMode}
+      onModifierChange={setModifier}
+      onHueGeneratorOpenChange={setHueGeneratorOpen}
+      onPointSelect={() => {}}
+      onPointHover={() => {}}
+      onProjectionChange={() => {}}
+      onProjectionEnd={() => {}}
+    />
   </ColorPopover>
 }
 
@@ -373,14 +363,6 @@ function ColorPopover({ label, swatch, className = '', children }: React.PropsWi
   </div>
 }
 
-function PickerRange({ label, short, value, minimum, maximum, step, className, style, disabled = false, onChange }: { label: string; short: string; value: number; minimum: number; maximum: number; step: number; className: string; style?: React.CSSProperties; disabled?: boolean; onChange(value: number): void }) {
-  return <label className="picker-range"><span>{short}</span><input aria-label={label} className={className} style={style} disabled={disabled} type="range" min={minimum} max={maximum} step={step} value={value} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /><output>{formatPickerNumber(value)}</output></label>
-}
-
-function ChannelInput({ label, value, maximum, step = 1, disabled = false, onChange }: { label: string; value: number; maximum: number; step?: number; disabled?: boolean; onChange(value: number): void }) {
-  return <label><span>{label}</span><input aria-label={`OKLCH ${label}`} disabled={disabled} type="number" min={0} max={maximum} step={step} value={Number(value.toFixed(step < 1 ? 3 : 1))} onChange={(event) => onChange(event.currentTarget.valueAsNumber)} /></label>
-}
-
 function parameterGroups(definitions: Record<string, StudyParameterDefinition>): Array<[string, Array<[string, StudyParameterDefinition]>]> {
   let groups = new Map<string, Array<[string, StudyParameterDefinition]>>()
   for (let entry of Object.entries(definitions)) { if (!groups.has(entry[1].group)) groups.set(entry[1].group, []); groups.get(entry[1].group)!.push(entry) }
@@ -417,20 +399,3 @@ function formatOklch(value: { l: number; c: number; h: number; alpha?: number })
 
 function normalizeHue(value: number) { return ((value % 360) + 360) % 360 }
 function clamp(value: number, minimum: number, maximum: number) { return Math.max(minimum, Math.min(maximum, value)) }
-function formatPickerNumber(value: number) { return value < 1 ? value.toFixed(3) : String(Math.round(value)) }
-
-function oklchGamutPath(hue: number) {
-  let points: string[] = []
-  for (let index = 0; index <= 32; index++) {
-    let lightness = 1 - index / 32
-    let low = 0
-    let high = 0.3
-    for (let iteration = 0; iteration < 10; iteration++) {
-      let chroma = (low + high) / 2
-      if (isInSrgbGamut(oklch(lightness, chroma, hue))) low = chroma
-      else high = chroma
-    }
-    points.push(`${index === 0 ? 'M' : 'L'} ${(low / 0.3 * 100).toFixed(2)} ${(index / 32 * 100).toFixed(2)}`)
-  }
-  return points.join(' ')
-}
