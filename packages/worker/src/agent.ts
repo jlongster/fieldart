@@ -56,7 +56,10 @@ export async function runAgent(deps: AgentDeps, sessionID: string, messages: Mes
       tool_calls: result.toolCalls.map((call) => ({
         id: call.id,
         type: "function",
-        function: { name: call.name, arguments: typeof call.arguments === "string" ? call.arguments : JSON.stringify(call.arguments ?? {}) },
+        // Arguments must be valid JSON or replaying history fails validation
+        // forever. Truncated streams are replaced; the tool error already
+        // tells the model its call did not go through.
+        function: { name: call.name, arguments: ensureJsonArguments(call.arguments) },
       })),
     })
     for (let call of result.toolCalls) {
@@ -101,6 +104,17 @@ async function runTool(deps: AgentDeps, sessionID: string, assistantMessageID: s
   let error = outcome.error ?? "Artwork tool failed"
   deps.emit("conversation.tool.failed", { sessionID, assistantMessageID, callID, tool: request.type, error })
   push(toolMessage(toolFailureText(error, outcome.source)))
+}
+
+/** Serialize tool call arguments to a guaranteed-valid JSON string. */
+export function ensureJsonArguments(value: unknown): string {
+  if (typeof value !== "string") return JSON.stringify(value ?? {})
+  try {
+    JSON.parse(value)
+    return value
+  } catch {
+    return "{}"
+  }
 }
 
 function newID(prefix: string) {

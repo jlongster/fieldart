@@ -1,4 +1,4 @@
-import { runAgent, type Message } from "./agent"
+import { ensureJsonArguments, runAgent, type Message } from "./agent"
 import type { Env } from "./env"
 import { parseModelResult, readModelStream, type ModelResult } from "./model"
 import { systemPrompt } from "./system-prompt"
@@ -169,7 +169,7 @@ export class ArtworkSession {
           {
             messages: [{ role: "system", content: systemPrompt }, ...stripStaleScreenshots(messages)],
             tools: artworkTools,
-            max_tokens: 4096,
+            max_tokens: 16384,
             stream: true,
           },
           options,
@@ -277,7 +277,19 @@ function isImageMessage(message: Message): boolean {
  * else (reasoning, function call items).
  */
 function normalizeHistoryMessage(message: Message): Message | undefined {
-  if (typeof message.role === "string" && (typeof message.content === "string" || Array.isArray(message.tool_calls))) return message
+  if (typeof message.role === "string" && Array.isArray(message.tool_calls)) {
+    // Repair rows persisted with truncated (invalid JSON) tool arguments;
+    // they poison every subsequent model call otherwise.
+    return {
+      ...message,
+      tool_calls: message.tool_calls.map((call) =>
+        isRecord(call) && isRecord(call.function)
+          ? { ...call, function: { ...call.function, arguments: ensureJsonArguments(call.function.arguments) } }
+          : call,
+      ),
+    }
+  }
+  if (typeof message.role === "string" && typeof message.content === "string") return message
   if (isImageMessage(message)) return message
   if (message.type === "message" && typeof message.role === "string" && Array.isArray(message.content)) {
     let text = message.content

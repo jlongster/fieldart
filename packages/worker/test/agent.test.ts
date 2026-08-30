@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { runAgent, type AgentDeps, type Message } from "../src/agent"
+import { ensureJsonArguments, runAgent, type AgentDeps, type Message } from "../src/agent"
 import type { ModelResult } from "../src/model"
 import type { ToolOutcome, ToolRequest } from "../src/tools"
 
@@ -96,6 +96,28 @@ describe("runAgent", () => {
     let texts = events.filter((event) => event.type === "conversation.text")
     expect(texts).toHaveLength(1)
     expect(texts[0]?.properties.text).toBe("Here is the plan.")
+  })
+
+  test("persists truncated tool arguments as valid JSON", async () => {
+    let truncated = '{"content": "unterminated'
+    let { deps, persisted } = makeDeps(
+      [
+        { text: "", toolCalls: [{ id: "call_1", name: "write", arguments: truncated }] },
+        { text: "That did not work.", toolCalls: [] },
+      ],
+      [],
+    )
+    await runAgent(deps, "ses_1", [{ role: "user", content: "x" }])
+    let assistant = persisted.find((message) => Array.isArray(message.tool_calls)) as { tool_calls: Array<{ function: { arguments: string } }> }
+    expect(assistant.tool_calls[0].function.arguments).toBe("{}")
+    expect(() => JSON.parse(assistant.tool_calls[0].function.arguments)).not.toThrow()
+  })
+
+  test("ensureJsonArguments passes valid JSON through and replaces garbage", () => {
+    expect(ensureJsonArguments('{"a":1}')).toBe('{"a":1}')
+    expect(ensureJsonArguments({ a: 1 })).toBe('{"a":1}')
+    expect(ensureJsonArguments('{"broken')).toBe("{}")
+    expect(ensureJsonArguments(undefined)).toBe("{}")
   })
 
   test("invalid tool calls fail without executing", async () => {
