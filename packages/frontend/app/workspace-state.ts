@@ -2,7 +2,6 @@ import { atom, createStore } from 'jotai'
 
 import type { ArtworkDescriptor } from './artwork-worker-protocol.ts'
 import type { ConversationEvent } from './assets/conversation-events.ts'
-import { defaultThemeConfiguration, emptyThemeColorOverrides, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
 import type { StudyParameters } from './study-definition.ts'
 
 export interface WorkspaceState {
@@ -12,23 +11,10 @@ export interface WorkspaceState {
   definition?: ArtworkDescriptor
   status: string
   showCode: boolean
-  showConversation: boolean
-  showColors: boolean
   conversationEvents: ConversationEvent[]
   conversationStatus: string
   conversationResetting: boolean
-  themeMode: 'light' | 'dark'
-  themeTemperature: number
-  themeChroma: number
-  themeChromaFactor: number
-  themeTintAmount: number
-  themeBaseVariables: Record<string, string>
-  themeVariables: Record<string, string>
-  themeConfiguration: ThemeConfiguration
-  themeColorOverrides: ThemeColorOverrides
   exportLabel: string
-  editingName: boolean
-  draftName: string
   codeStatus: string
   promptText: string
   promptPending: boolean
@@ -61,23 +47,10 @@ export const workspaceAtom = atom<WorkspaceState>({
   parameters: {},
   status: 'Preparing study…',
   showCode: false,
-  showConversation: false,
-  showColors: false,
   conversationEvents: [],
   conversationStatus: '',
   conversationResetting: false,
-  themeMode: 'light',
-  themeTemperature: 0,
-  themeChroma: 0,
-  themeChromaFactor: 0,
-  themeTintAmount: 0,
-  themeBaseVariables: {},
-  themeVariables: {},
-  themeConfiguration: structuredClone(defaultThemeConfiguration),
-  themeColorOverrides: structuredClone(emptyThemeColorOverrides),
   exportLabel: 'Export',
-  editingName: false,
-  draftName: '',
   codeStatus: '',
   promptText: '',
   promptPending: false,

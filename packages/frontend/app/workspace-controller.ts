@@ -1,7 +1,5 @@
 import { flushSync } from 'react-dom'
 
-import { deriveArtworkTheme, type ArtworkTheme, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
-import { type OklchColor } from './assets/color/artwork-tint.ts'
 import { abortArtworkSession, artworkBackendURL, createArtworkSession, requestArtworkEdit } from './assets/artwork-prompt.ts'
 import { artworkSession, clearArtworkSession, reconcileArtworkSession, storeArtworkSession, updateArtworkSessionSource } from './assets/artwork-session.ts'
 import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse } from './artwork-worker-protocol.ts'
@@ -194,45 +192,7 @@ class WorkspaceController {
 
   toggleCode() {
     let show = !workspaceStore.get(workspaceAtom).showCode
-    flushSync(() => updateWorkspace({ showCode: show, showConversation: false, showColors: false, codeStatus: '' }))
-  }
-
-  toggleConversation() {
-    let state = workspaceStore.get(workspaceAtom)
-    let show = !state.showConversation
-    flushSync(() => updateWorkspace({ showConversation: show, showCode: false, showColors: false, codeStatus: '' }))
-    if (show) this.connectConversation(artworkSession(state.source))
-  }
-
-  toggleColors() {
-    let show = !workspaceStore.get(workspaceAtom).showColors
-    flushSync(() => updateWorkspace({ showColors: show, showCode: false, showConversation: false, codeStatus: '' }))
-  }
-
-  setThemeColor(mode: ArtworkTheme['mode'], name: string, color: OklchColor) {
-    updateWorkspace((state) => ({
-      ...state,
-      themeColorOverrides: {
-        ...state.themeColorOverrides,
-        [mode]: { ...state.themeColorOverrides[mode], [name]: color },
-      },
-    }))
-    this.reapplyArtworkTheme()
-  }
-
-  setThemeConfiguration(mode: ArtworkTheme['mode'], update: Partial<ThemeConfiguration['light']>) {
-    updateWorkspace((state) => ({
-      ...state,
-      themeConfiguration: {
-        ...state.themeConfiguration,
-        [mode]: {
-          ...state.themeConfiguration[mode],
-          ...update,
-          cool: { ...state.themeConfiguration[mode].cool, ...update.cool },
-        },
-      },
-    }))
-    this.reapplyArtworkTheme()
+    flushSync(() => updateWorkspace({ showCode: show, codeStatus: '' }))
   }
 
   /** Download a JSON debug dump of the current session for troubleshooting. */
@@ -531,15 +491,6 @@ class WorkspaceController {
     }
   }
 
-  saveName(name: string) {
-    let resolved = name.trim() || workspaceStore.get(workspaceAtom).definition?.id || 'Untitled study'
-    let url = new URL(location.href)
-    url.searchParams.set('name', resolved)
-    history.replaceState(null, '', url)
-    document.title = `Study: ${resolved}`
-    updateWorkspace({ name: resolved, editingName: false, draftName: resolved })
-  }
-
   private commitSourceUrl(source: string, name: string) {
     let url = new URL(location.href)
     url.searchParams.set('source', encodeSource(source))
@@ -773,7 +724,6 @@ class WorkspaceController {
       return
     }
     if (message.type === 'loaded') this.loadedSource = workspaceStore.get(workspaceAtom).source
-    if (message.type === 'loaded' || message.type === 'rendered') this.applyArtworkTheme(message.colors)
     if ('timing' in message) {
       updateWorkspace((state) => ({
         ...state,
@@ -794,30 +744,6 @@ class WorkspaceController {
     if (this.viewport) this.viewport.dataset.ready = workspaceStore.get(workspaceAtom).definition ? 'true' : 'false'
     updateWorkspace({ renderNotice: `Artwork stopped: ${message}`, renderFailed: true, renderProcessing: false })
     this.disposeWorker(new Error(message))
-  }
-
-  private applyArtworkTheme(colors: Parameters<typeof deriveArtworkTheme>[0]) {
-    this.themeColors = colors.map((color) => ({ ...color }))
-    this.reapplyArtworkTheme()
-  }
-
-  private themeColors: Parameters<typeof deriveArtworkTheme>[0] = []
-
-  private reapplyArtworkTheme() {
-    let state = workspaceStore.get(workspaceAtom)
-    let theme = deriveArtworkTheme(this.themeColors, state.themeConfiguration, state.themeColorOverrides)
-    // The chrome uses a fixed neutral palette; artwork-derived theme values
-    // feed the Colors devtool and diff rendering through state only.
-    document.documentElement.dataset.theme = theme.mode
-    updateWorkspace({
-      themeMode: theme.mode,
-      themeTemperature: theme.temperature,
-      themeChroma: theme.chroma,
-      themeChromaFactor: theme.chromaFactor,
-      themeTintAmount: theme.tintAmount,
-      themeBaseVariables: theme.baseVariables,
-      themeVariables: theme.variables,
-    })
   }
 
   private disposeWorker(error: Error) {

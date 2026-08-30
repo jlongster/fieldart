@@ -1,6 +1,6 @@
 import { useAtomValue } from 'jotai'
 import { PatchDiff } from '@pierre/diffs/react'
-import { Fragment, memo, useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Streamdown } from 'streamdown'
 
 import type { NumberParameterDefinition, StudyParameterDefinition, StudyParameters } from './study-definition.ts'
@@ -9,8 +9,6 @@ import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
 import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type ConversationEvent } from './assets/conversation-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
-import { baseThemeVariables, semanticColorMappings, type ArtworkTheme, type ThemeColorOverrides, type ThemeConfiguration } from './assets/color/artwork-theme.ts'
-import { analyzeArtworkTint, artworkChromaReference, effectiveTintAmount, tintStrengthMultiplier } from './assets/color/artwork-tint.ts'
 import './styles.css'
 
 export function FieldnoteApp() {
@@ -26,15 +24,8 @@ export function FieldnoteApp() {
         </div>
       </section>
 
-      <div className="panel title-panel">
-        <div className="kicker">Study</div>
-        <StudyIdentity name={state.name || state.definition?.id || 'Loading study'} editing={state.editingName} draft={state.draftName} />
-        <div className="title-meta">every seed repeatable</div>
-      </div>
-
       <nav aria-label="Study actions" className="panel verb-panel">
         <button onClick={() => workspaceController.toggleCode()}>Code</button>
-        <button onClick={() => workspaceController.toggleColors()}>Colors</button>
         <button onClick={() => workspaceController.newSeed()}>New seed</button>
         <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
@@ -51,10 +42,9 @@ export function FieldnoteApp() {
         </div>
       </aside>
 
-      <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} themeMode={state.themeMode} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />
+      <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />
 
       {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
-      {state.showColors && <ColorsPanel mode={state.themeMode} temperature={state.themeTemperature} chroma={state.themeChroma} chromaFactor={state.themeChromaFactor} tintAmount={state.themeTintAmount} overrides={state.themeColorOverrides} configuration={state.themeConfiguration} />}
 
       <div className="whisper">
         <span>3300 × 5100 · sRGB PNG</span>
@@ -65,7 +55,7 @@ export function FieldnoteApp() {
   )
 }
 
-function ConversationPanel({ events, status, resetting, themeMode, promptText, promptPending, promptReady }: { events: ConversationEvent[]; status: string; resetting: boolean; themeMode: 'light' | 'dark'; promptText: string; promptPending: boolean; promptReady: boolean }) {
+function ConversationPanel({ events, status, resetting, promptText, promptPending, promptReady }: { events: ConversationEvent[]; status: string; resetting: boolean; promptText: string; promptPending: boolean; promptReady: boolean }) {
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
   return <section aria-label="Conversation" className="panel thread">
@@ -77,7 +67,7 @@ function ConversationPanel({ events, status, resetting, themeMode, promptText, p
           ? <UserMessage key={item.id} message={item.message} />
           : item.type === 'text'
             ? <AssistantText key={item.id} part={item.part} />
-            : <ActivityGroup key={item.id} entries={item.entries} themeMode={themeMode} />)}
+            : <ActivityGroup key={item.id} entries={item.entries} />)}
       </div>
     </div>
     <div className="conversation-prompt">
@@ -98,25 +88,25 @@ const AssistantText = memo(function AssistantText({ part }: { part: Extract<Conv
   </article>
 })
 
-const ActivityGroup = memo(function ActivityGroup({ entries, themeMode }: { entries: Array<{ id: string; part: ConversationActivityPart }>; themeMode: 'light' | 'dark' }) {
+const ActivityGroup = memo(function ActivityGroup({ entries }: { entries: Array<{ id: string; part: ConversationActivityPart }> }) {
   let [expanded, setExpanded] = useState(false)
   let hidden = entries.slice(0, -5)
   let visible = entries.slice(-5)
   return <section className="conversation-activity-group" aria-label="Thoughts and tool calls">
     {hidden.length > 0 && !expanded && <button className="conversation-activity-more" onClick={() => setExpanded(true)}><span className="conversation-activity-icon" aria-hidden="true">+</span><span className="conversation-activity-label">{hidden.length} more thoughts and tool calls</span></button>}
-    {expanded && hidden.map((entry) => <ActivityItem key={entry.id} part={entry.part} themeMode={themeMode} />)}
-    {visible.map((entry) => <ActivityItem key={entry.id} part={entry.part} themeMode={themeMode} />)}
+    {expanded && hidden.map((entry) => <ActivityItem key={entry.id} part={entry.part} />)}
+    {visible.map((entry) => <ActivityItem key={entry.id} part={entry.part} />)}
   </section>
 })
 
-function ActivityItem({ part, themeMode }: { part: ConversationActivityPart; themeMode: 'light' | 'dark' }) {
+function ActivityItem({ part }: { part: ConversationActivityPart }) {
   return <div className={`conversation-activity-item conversation-activity-${part.type}`}>
-    <ConversationPartView part={part} themeMode={themeMode} />
+    <ConversationPartView part={part} />
   </div>
 }
 
-function ConversationPartView({ part, themeMode = 'light' }: { part: ConversationPart; themeMode?: 'light' | 'dark' }) {
-  if (part.type === 'tool') return <ToolPart part={part} themeMode={themeMode} />
+function ConversationPartView({ part }: { part: ConversationPart }) {
+  if (part.type === 'tool') return <ToolPart part={part} />
   if (part.type === 'reasoning') return <ReasoningPart part={part} />
   if (!part.text) return part.streaming ? <span className={`conversation-${part.type}-pending`} aria-label={`${part.type} in progress`} /> : null
   return <div className={`conversation-part conversation-${part.type}`}>
@@ -134,14 +124,14 @@ function ReasoningPart({ part }: { part: Extract<ConversationPart, { type: 'reas
   </details>
 }
 
-function ToolPart({ part, themeMode }: { part: Extract<ConversationPart, { type: 'tool' }>; themeMode: 'light' | 'dark' }) {
+function ToolPart({ part }: { part: Extract<ConversationPart, { type: 'tool' }> }) {
   return <details className={`conversation-disclosure conversation-tool conversation-tool-details ${part.status}`}>
     <summary><span>{part.name}</span></summary>
     {part.text && <div className="conversation-tool-output">
       {part.name === 'read' && part.status === 'completed'
         ? <pre className="conversation-read-output"><code>{part.text}</code></pre>
         : part.name === 'edit' && part.edit
-          ? <><EditToolDiff edit={part.edit} themeMode={themeMode} />{part.status === 'error' && <p className="conversation-tool-error">{part.text}</p>}</>
+          ? <><EditToolDiff edit={part.edit} />{part.status === 'error' && <p className="conversation-tool-error">{part.text}</p>}</>
           : part.status === 'error'
             ? <p className="conversation-tool-error">{part.text}</p>
           : <Markdown text={part.text} streaming={part.status === 'running'} />}
@@ -150,12 +140,12 @@ function ToolPart({ part, themeMode }: { part: Extract<ConversationPart, { type:
   </details>
 }
 
-function EditToolDiff({ edit, themeMode }: { edit: { path: string; patch: string; additions?: number; deletions?: number }; themeMode: 'light' | 'dark' }) {
+function EditToolDiff({ edit }: { edit: { path: string; patch: string; additions?: number; deletions?: number } }) {
   return <div className="conversation-edit-diff">
     <PatchDiff
       patch={edit.patch}
       options={{
-        diffStyle: 'unified', diffIndicators: 'bars', disableFileHeader: true, overflow: 'wrap', themeType: themeMode,
+        diffStyle: 'unified', diffIndicators: 'bars', disableFileHeader: true, overflow: 'wrap', themeType: 'light',
         disableBackground: false, lineDiffType: 'word-alt', hunkSeparators: 'simple', collapsedContextThreshold: 0,
         parseDiffOptions: { context: 0 },
       }}
@@ -221,17 +211,6 @@ function DebugPanel() {
 function milliseconds(value: number) { return `${formatMetric(value)} ms` }
 function formatMetric(value: number) { return value < 10 ? value.toFixed(2) : value.toFixed(1) }
 
-function StudyIdentity({ name, editing, draft }: { name: string; editing: boolean; draft: string }) {
-  if (!editing) return <button aria-label="Study identity" className="identity-display" onClick={() => updateWorkspace({ editingName: true, draftName: name })}><h1>{name}</h1></button>
-  return <div className="identity-editor">
-    <input aria-label="Study name" value={draft} autoFocus onChange={(event) => updateWorkspace({ draftName: event.currentTarget.value })} onKeyDown={(event) => {
-      if (event.key === 'Enter') workspaceController.saveName(event.currentTarget.value)
-      if (event.key === 'Escape') updateWorkspace({ editingName: false })
-    }} />
-    <button onClick={() => workspaceController.saveName(draft)}>Save</button>
-  </div>
-}
-
 function CodePanel({ codeStatus }: { codeStatus: string }) {
   return <section aria-label="Study source code" className="code-panel">
     <header><div><strong>Code</strong></div><div className="code-actions">
@@ -242,153 +221,6 @@ function CodePanel({ codeStatus }: { codeStatus: string }) {
     <div aria-label="CodeMirror source inspector" className="code-mirror-host" ref={codeMirrorHostRef} />
     {codeStatus && <p className="code-status" aria-live="polite">{codeStatus}</p>}
   </section>
-}
-
-function ColorsPanel({ mode, temperature, chroma, chromaFactor, tintAmount, overrides, configuration }: { mode: ArtworkTheme['mode']; temperature: number; chroma: number; chromaFactor: number; tintAmount: number; overrides: ThemeColorOverrides; configuration: ThemeConfiguration }) {
-  let [selectedTool, setSelectedTool] = useState<'color' | 'tinting'>('color')
-  let [selectedMode, setSelectedMode] = useState<ArtworkTheme['mode']>(mode)
-  let [tintSample, setTintSample] = useState('oklch(70% 0.100 0)')
-  let families = ['gray', 'red', 'amber']
-  let steps = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
-  let variables = baseThemeVariables(selectedMode, overrides)
-  return <section aria-label="Development tools" className="colors-panel">
-    <header><div className="devtool-heading"><strong>Devtool:</strong><select aria-label="Devtool" value={selectedTool} onChange={(event) => setSelectedTool(event.currentTarget.value as 'color' | 'tinting')}><option value="color">Color</option><option value="tinting">Tinting</option></select></div><button onClick={() => workspaceController.toggleColors()}>Close</button></header>
-    <div className="colors-panel-content">
-      {selectedTool === 'color' ? <>
-      <div className="colors-mode-switch" aria-label="Color theme mode">
-        <button className={selectedMode === 'light' ? 'selected' : ''} onClick={() => setSelectedMode('light')}>Light</button>
-        <button className={selectedMode === 'dark' ? 'selected' : ''} onClick={() => setSelectedMode('dark')}>Dark</button>
-      </div>
-      <section className="colors-devtool-section">
-        <h2>Base palette</h2>
-        <div className="theme-color-table-wrap"><table className="theme-color-table">
-          <thead><tr><th scope="col">Hue</th>{steps.map((step) => <th key={step} scope="col">{step}</th>)}</tr></thead>
-          <tbody>{families.map((family) => <tr key={family}>
-            <th scope="row">{family}</th>
-            {steps.map((step) => {
-              let name = `--${family}-${step}`
-              return <td key={step}><ThemeColorControl mode={selectedMode} name={name} value={variables[name]} /></td>
-            })}
-          </tr>)}</tbody>
-        </table></div>
-      </section>
-      <section className="colors-devtool-section">
-        <h2>Semantic colors</h2>
-        <div className="semantic-color-list">
-          {Object.entries(semanticColorMappings[selectedMode]).map(([name, mapping]) => <div className="semantic-color-row" key={name}>
-            <span className="semantic-color-swatch" style={{ background: mapping.alpha === undefined ? variables[mapping.primitive] : `color-mix(in oklch, ${variables[mapping.primitive]} ${mapping.alpha * 100}%, transparent)` }} />
-            <code>{name.replace(/^--/, '')}</code>
-            <span>{mapping.primitive.replace(/^--/, '')}{mapping.alpha === undefined ? '' : ` / ${mapping.alpha}`}</span>
-          </div>)}
-        </div>
-      </section>
-      <section className="colors-devtool-section">
-        <h2>Temperature bias</h2>
-        <TemperatureModeControl mode={selectedMode} value={configuration[selectedMode]} />
-      </section>
-      </> : <TintingDevtool value={tintSample} onChange={setTintSample} mode={mode} temperature={temperature} chroma={chroma} chromaFactor={chromaFactor} tintAmount={tintAmount} bias={configuration[mode]} />}
-    </div>
-  </section>
-}
-
-function TintingDevtool({ value, onChange, mode, temperature, chroma, chromaFactor, tintAmount, bias }: { value: string; onChange(value: string): void; mode: ArtworkTheme['mode']; temperature: number; chroma: number; chromaFactor: number; tintAmount: number; bias: ThemeConfiguration['light'] }) {
-  let resolved = safeOklch(value)
-  let samples = Array.from({ length: 20 }, (_, index) => {
-    let hue = index * 360 / 19
-    let sample = formatOklch({ l: resolved.l, c: resolved.c, h: hue })
-    let rgb = color(sample)
-    let tint = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }])
-    return { hue, sample, tint, amount: effectiveTintAmount(tint, bias) }
-  })
-  let width = 400
-  let height = 210
-  let inset = { top: 14, right: 10, bottom: 28, left: 32 }
-  let plotWidth = width - inset.left - inset.right
-  let plotHeight = height - inset.top - inset.bottom
-  let x = (index: number) => inset.left + index / (samples.length - 1) * plotWidth
-  let y = (temperature: number) => inset.top + (1 - (temperature + 1) / 2) * plotHeight
-  let temperatureLine = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.tint.temperature).toFixed(2)}`).join(' ')
-  let amountLine = samples.map((sample, index) => `${index === 0 ? 'M' : 'L'} ${x(index).toFixed(2)} ${y(sample.amount * 2 - 1).toFixed(2)}`).join(' ')
-  let chromaSteps = [0.02, 0.06, 0.1, 0.14, 0.18]
-  let heatmap = chromaSteps.flatMap((sampleChroma, row) => Array.from({ length: 24 }, (_, column) => {
-    let hue = column * 360 / 24
-    let sample = formatOklch({ l: resolved.l, c: sampleChroma, h: hue })
-    let rgb = color(sample)
-    let tint = analyzeArtworkTint([{ r: rgb.r * 255, g: rgb.g * 255, b: rgb.b * 255, count: 1 }])
-    return { row, column, hue, sampleChroma, sample, amount: effectiveTintAmount(tint, bias) }
-  }))
-  return <div className="tinting-devtool">
-    <section className="colors-devtool-section">
-      <h2>Current artwork</h2>
-      <div className="tinting-metrics">
-        <div><span>Mode</span><strong>{mode}</strong></div><div><span>Temperature</span><strong>{temperature.toFixed(3)}</strong></div>
-        <div><span>Mean chroma</span><strong>{chroma.toFixed(3)}</strong></div><div><span>Chroma factor</span><strong>{chromaFactor.toFixed(3)}</strong></div>
-        <div><span>Strength</span><strong>{bias.strength.toFixed(2)}</strong></div><div><span>Multiplier</span><strong>{tintStrengthMultiplier({ blueYellow: 0, temperature, chroma, chromaFactor }).toFixed(2)}x</strong></div>
-        <div><span>Final tint</span><strong>{tintAmount.toFixed(3)}</strong></div><div><span>Chroma max</span><strong>{artworkChromaReference.toFixed(2)}</strong></div>
-      </div>
-    </section>
-    <section className="colors-devtool-section">
-      <h2>Sample color</h2>
-      <div className="tinting-sample-control">
-        <OklchPicker id="tinting-sample" label="Tinting sample" title="Tinting sample" value={value} lockHue onChange={onChange} />
-        <div><strong>L {Math.round(resolved.l * 100)}</strong><span>C {resolved.c.toFixed(3)} · hue varies 0–360°</span></div>
-      </div>
-    </section>
-    <section className="colors-devtool-section">
-      <h2>Response across hue</h2>
-      <div className="tinting-legend"><span className="temperature-key">Temperature</span><span className="amount-key">Final tint</span></div>
-      <svg className="temperature-graph" role="img" aria-label="Temperature across twenty hue samples" viewBox={`0 0 ${width} ${height}`}>
-        <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(1)} y2={y(1)} />
-        <line className="temperature-axis temperature-zero" x1={inset.left} x2={width - inset.right} y1={y(0)} y2={y(0)} />
-        <line className="temperature-axis" x1={inset.left} x2={width - inset.right} y1={y(-1)} y2={y(-1)} />
-        <text x="3" y={y(1) + 3}>+1</text><text x="9" y={y(0) + 3}>0</text><text x="3" y={y(-1) + 3}>-1</text>
-        <text x={width - 2} y={y(1) + 3} textAnchor="end">1</text><text x={width - 2} y={y(0) + 3} textAnchor="end">.5</text><text x={width - 2} y={y(-1) + 3} textAnchor="end">0</text>
-        <path className="temperature-line" d={temperatureLine} />
-        <path className="tint-amount-line" d={amountLine} />
-        {samples.map((sample, index) => <g key={sample.hue}>
-          <circle cx={x(index)} cy={y(sample.tint.temperature)} r="4" fill={sample.sample} />
-          <title>{`${sample.hue}° · temperature ${sample.tint.temperature.toFixed(3)} · chroma ${sample.tint.chroma.toFixed(3)} · multiplier ${tintStrengthMultiplier(sample.tint).toFixed(2)}x · tint ${sample.amount.toFixed(3)}`}</title>
-        </g>)}
-        {[0, 90, 180, 270, 360].map((hue) => <text key={hue} className="temperature-hue-label" x={inset.left + hue / 360 * plotWidth} y={height - 7} textAnchor={hue === 0 ? 'start' : hue === 360 ? 'end' : 'middle'}>{hue}°</text>)}
-      </svg>
-      <div className="temperature-sample-list">{samples.map((sample) => <div key={sample.hue}><span style={{ background: sample.sample }} /><code>{sample.hue.toFixed(0)}°</code><output>T {sample.tint.temperature.toFixed(2)} · C {sample.tint.chroma.toFixed(2)} · {sample.amount.toFixed(2)}</output></div>)}</div>
-    </section>
-    <section className="colors-devtool-section">
-      <h2>Tint by hue and chroma</h2>
-      <p className="tinting-description">Opacity shows final tint amount at {bias.strength.toFixed(2)} strength. Rows increase in chroma.</p>
-      <div className="tint-heatmap" style={{ gridTemplateColumns: `34px repeat(24, 1fr)` }}>
-        {chromaSteps.map((step, row) => <Fragment key={step}><code>C {step.toFixed(2)}</code>{heatmap.filter((cell) => cell.row === row).map((cell) => <span key={`${cell.row}-${cell.column}`} style={{ background: `color-mix(in oklch, ${bias.cool.c === 0 ? 'transparent' : `oklch(70% ${bias.cool.c} ${bias.cool.h})`} ${cell.amount * 100}%, var(--surface-offset))` }} title={`${cell.hue.toFixed(0)}° · C ${cell.sampleChroma.toFixed(2)} · tint ${cell.amount.toFixed(3)}`} />)}</Fragment>)}
-      </div>
-    </section>
-  </div>
-}
-
-function ThemeColorControl({ mode, name, value }: { mode: ArtworkTheme['mode']; name: string; value: string }) {
-  let label = name.replace(/^--/, '')
-  return <OklchPicker id={`${mode}-${label}`} label={`${mode} ${label}`} title={label} value={value} onChange={(next) => {
-    let parsed = safeOklch(next)
-    workspaceController.setThemeColor(mode, name, { l: parsed.l * 100, c: parsed.c, h: parsed.h })
-  }} />
-}
-
-function TemperatureModeControl({ mode, value }: { mode: ArtworkTheme['mode']; value: ThemeConfiguration['light'] }) {
-  return <div className="temperature-mode-control">
-    <h3>{mode}</h3>
-    <label className="temperature-strength"><span>Strength</span><input aria-label={`${mode} temperature strength`} type="range" min={0} max={2} step={0.01} value={value.strength} onChange={(event) => workspaceController.setThemeConfiguration(mode, { strength: event.currentTarget.valueAsNumber })} /><output>{value.strength.toFixed(2)}</output></label>
-    <TemperatureTargetControl mode={mode} value={value.cool} />
-  </div>
-}
-
-function TemperatureTargetControl({ mode, value }: { mode: ArtworkTheme['mode']; value: { c: number; h: number } }) {
-  let display = formatOklch({ l: 0.7, ...value })
-  return <div className="temperature-target-row">
-    <span>Cool</span>
-    <OklchPicker id={`${mode}-cool`} label={`${mode} cool temperature`} title={`${mode} cool`} value={display} lockLightness onChange={(next) => {
-      let parsed = safeOklch(next)
-      workspaceController.setThemeConfiguration(mode, { cool: { c: parsed.c, h: parsed.h } })
-    }} />
-    <code>{value.h.toFixed(0)}° · {value.c.toFixed(3)}</code>
-  </div>
 }
 
 function codeMirrorHostRef(node: HTMLDivElement | null) {
@@ -471,7 +303,7 @@ function OklchPicker({ id, label, title, value, lockLightness = false, lockHue =
   }
   let gamut = isInSrgbGamut(oklch(resolved.l, resolved.c, resolved.h, alpha))
   let gamutPath = oklchGamutPath(resolved.h)
-  return <ColorPopover label={`Open ${label} color picker`} swatch={cssRgb(value)} className="theme-color-popover">
+  return <ColorPopover label={`Open ${label} color picker`} swatch={cssRgb(value)}>
     <div className="color-picker-head"><strong>{title}</strong><span className={gamut ? 'gamut-ok' : 'gamut-mapped'}>{lockLightness ? `L ${Math.round(resolved.l * 100)} locked` : lockHue ? `H ${Math.round(resolved.h)} locked` : gamut ? 'sRGB' : 'Mapped to sRGB'}</span></div>
     <div aria-label={`${label} lightness and chroma`} className={`oklch-plane ${lockLightness ? 'lightness-locked' : ''}`} style={{ '--picker-hue': resolved.h } as React.CSSProperties} onPointerDown={updatePlane} onPointerMove={updatePlane}>
       <svg aria-hidden="true" className="oklch-gamut-map" viewBox="0 0 100 100" preserveAspectRatio="none">
