@@ -21,6 +21,7 @@ SOURCE RULES
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.
 - Preserve useful parameters and stable element IDs unless the request makes them obsolete.
+- Every artwork must expose the paper color and at least one principal foreground/ink color as color parameters (conventionally named background and foreground, grouped under 'Paper & ink'), wired into the scene so changing them visibly changes the artwork.
 - Use frame.seed and randomFor(seed, ...stableAddressParts) for randomness.
 - World coordinates are isotropic and normally centered at { x: 0, y: 0 }. For coordinates from 0 through 1, frame around { x: 0.5, y: 0.5 }.
 
