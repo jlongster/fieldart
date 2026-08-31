@@ -302,7 +302,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.range-control:hover > span { color: var(--text-primary); }
 .range-value-input {
   grid-row: 1;
   grid-column: 2;
@@ -323,7 +322,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   outline: 1px solid transparent;
   appearance: textfield;
 }
-.range-control:hover .range-value-input { color: var(--accent); }
 .range-value-input:focus { outline-color: var(--border-focus); background: var(--surface-background); }
 .range-value-input::-webkit-inner-spin-button,
 .range-value-input::-webkit-outer-spin-button { margin: 0; appearance: none; }
@@ -394,8 +392,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .color-control:has(+ .color-control) { border-bottom: 0; }
 .boolean-control > span,
 .color-control > span { color: var(--text-secondary); font-weight: 500; }
-.boolean-control:hover > span,
-.color-control:hover > span { color: var(--text-primary); }
 .color-control code { margin-left: auto; margin-right: 8px; color: var(--text-secondary); }
 .text-control {
   display: grid;
