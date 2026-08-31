@@ -29,8 +29,7 @@ export function parseArtworkFileRequest(value: Record<string, unknown>): Artwork
     }
     return { type: 'set_parameters', changes }
   }
-  // artwork.ts is tolerated so tool calls imitated from older session histories keep working.
-  if (value.path !== 'artwork.js' && value.path !== 'artwork.ts') throw new Error('Only artwork.js is available')
+  if (value.path !== 'artwork.js') throw new Error('Only artwork.js is available')
   if (value.type === 'read') return { type: 'read', path: 'artwork.js' }
   if (value.type === 'write' && typeof value.content === 'string') return { type: 'write', path: 'artwork.js', content: value.content }
   if (value.type === 'edit' && typeof value.oldString === 'string' && typeof value.newString === 'string') {
