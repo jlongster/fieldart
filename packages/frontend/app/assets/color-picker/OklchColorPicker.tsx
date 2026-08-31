@@ -1,6 +1,6 @@
 import { Input } from '@base-ui/react/input'
 import { Select } from '@base-ui/react/select'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { isOklchInSrgbGamut, maxSrgbChroma, oklchToHex, rgbToOklch, RGBA, rotateOklchHueInSrgb } from './color.ts'
 import type { OklchColor } from './color.ts'
 import type { HueStep } from './types.ts'
@@ -223,7 +223,7 @@ type PointProjection = {
   readonly y: number
 }
 
-function PickerSelect({ id, label, value, options, icon, triggerLabel, bare = false, railAligned = false, showIndicator = true, popupAlign = 'end', onValueChange }: {
+function PickerSelect({ id, label, value, options, icon, triggerLabel, bare = false, railAligned = false, showIndicator = true, popupAlign = 'end', container, onValueChange }: {
   readonly id: string
   readonly label: string
   readonly value: string
@@ -234,6 +234,12 @@ function PickerSelect({ id, label, value, options, icon, triggerLabel, bare = fa
   readonly railAligned?: boolean
   readonly showIndicator?: boolean
   readonly popupAlign?: 'start' | 'end'
+  /**
+   * The picker can live inside a native popover (browser top layer). Menus
+   * portaled to document.body would render underneath it, so they portal into
+   * the picker root instead.
+   */
+  readonly container?: React.RefObject<HTMLElement | null>
   readonly onValueChange: (value: string) => void
 }) {
   return (
@@ -250,7 +256,7 @@ function PickerSelect({ id, label, value, options, icon, triggerLabel, bare = fa
         {icon}
         {triggerLabel && <span className="text-[10px] leading-none">{triggerLabel}</span>}
       </Select.Trigger>
-      <Select.Portal>
+      <Select.Portal container={container}>
         <Select.Positioner className="z-[110]" side="bottom" align={popupAlign} sideOffset={4} alignItemWithTrigger={false} collisionAvoidance={{ side: 'flip', align: 'none', fallbackAxisSide: 'none' }}>
           <Select.Popup className="min-w-44 rounded-[3px] bg-[var(--picker-control-bg)] p-1 font-mono text-[11px] text-[var(--picker-control-text)] outline-none" style={{ boxShadow: 'var(--popover-shadow)' }} data-picker-popover>
             <Select.List>
@@ -339,6 +345,7 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
   }) => void
   readonly onProjectionEnd: () => void
 }) {
+  const rootRef = useRef<HTMLDivElement | null>(null)
   const hue = Number.isFinite(value.h) ? value.h : 0
   const okhsv = oklchToOkhsv({ ...value, h: hue })
   const okhsl = oklchToOkhsl({ ...value, h: hue })
@@ -606,10 +613,11 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
   }
 
   return (
-    <div className="w-[244px] font-mono text-[11px] text-[var(--picker-foreground)]" data-chart-mode={availableChartMode} data-effective-chart-mode={effectiveChartMode} data-shift={modifier === 'shift'} data-picker-modifiers ref={mountModifiers}>
-      <div className="mb-1.5 grid h-5 grid-cols-[220px_16px] items-center gap-2">
+    <div className="relative w-[244px] font-mono text-[11px] text-[var(--picker-foreground)]" data-chart-mode={availableChartMode} data-effective-chart-mode={effectiveChartMode} data-shift={modifier === 'shift'} data-picker-modifiers ref={(node) => { rootRef.current = node; return mountModifiers(node) }}>
+      <div className="mb-1.5 grid h-5 grid-cols-[1fr_auto] items-center gap-2">
         <span className="truncate text-[10px] text-[var(--picker-muted)]" data-picker-title>{displayTitle}</span>
         <PickerSelect
+          container={rootRef}
           id="picker-chart-mode"
           label="Color chart mode"
           value={availableChartMode}
@@ -754,6 +762,7 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
       )}
       <div className="mt-2 flex items-center gap-2 text-[var(--picker-muted)]">
         <PickerSelect
+          container={rootRef}
           id="picker-input-mode"
           label="Color value format"
           value={inputMode}
