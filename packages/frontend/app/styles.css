@@ -226,6 +226,7 @@ button:disabled { color: var(--text-secondary); cursor: default; }
    Parameter rail, right
    ———————————————————————————————————————————— */
 .rail {
+  anchor-name: --parameters-rail;
   right: 16px;
   top: 50%;
   transform: translateY(-50%);
@@ -412,9 +413,11 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
    ———————————————————————————————————————————— */
 .thread {
   left: 16px;
-  /* Top-aligned with the centered parameters rail: 50% minus half the rail's
-     max-height (min(76vh, 100vh - 140px) in .rail). */
-  top: calc(50% - min(38vh, 50vh - 70px));
+  /* Top-aligned with the centered parameters rail's actual top edge; the
+     fallback (rail's band top, used when the rail is absent or anchor
+     positioning is unsupported) is 50% minus half the rail's max-height. */
+  position-anchor: --parameters-rail;
+  top: anchor(top, calc(50% - min(38vh, 50vh - 70px)));
   width: 344px;
   max-height: min(52vh, 560px);
   display: grid;
