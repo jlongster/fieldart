@@ -20,6 +20,7 @@
     // Model for the artwork agent: a Workers AI id (@cf/...) or a gateway
     // BYOK provider id (provider/model, e.g. deepseek/...).
     "AI_MODEL": "deepseek/deepseek-v4-flash-vision-exp",
+    "AI_REASONING_EFFORT": "low",
     "CF_ACCOUNT_ID": "9f41696645daa9c3a7ce18c4b5669386",
     "AI_GATEWAY_BYOK_ALIAS": "fieldart",
     // Routes model calls through AI Gateway for logging, analytics, and caps.
