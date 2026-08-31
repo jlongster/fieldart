@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Env } from "../src/env"
-import { gatewayProviderFor, nestTools, providerRequest } from "../src/provider"
+import { gatewayProviderFor, nestTools, providerBody, providerRequest } from "../src/provider"
 
 const env = {
   AI_MODEL: "deepseek/deepseek-v4-flash-vision-exp",
@@ -37,6 +37,22 @@ describe("gateway providers", () => {
 
   test("requires gateway configuration", () => {
     expect(() => providerRequest({ ...env, CF_ACCOUNT_ID: undefined } as unknown as Env, "deepseek")).toThrow(/CF_ACCOUNT_ID/)
+  })
+
+  test("raises max_tokens so thinking leaves room for the answer", () => {
+    let body = providerBody(env, { max_tokens: 16384 }, "deepseek-v4-flash-vision-exp")
+    expect(body.max_tokens).toBe(32768)
+    expect(providerBody(env, { max_tokens: 65536 }, "m").max_tokens).toBe(65536)
+    expect(body.thinking).toBeUndefined()
+    expect(body.reasoning_effort).toBeUndefined()
+  })
+
+  test("maps reasoning effort onto DeepSeek's thinking controls", () => {
+    let low = providerBody({ ...env, AI_REASONING_EFFORT: "low" } as unknown as Env, {}, "m")
+    expect(low.reasoning_effort).toBe("low")
+    let none = providerBody({ ...env, AI_REASONING_EFFORT: "none" } as unknown as Env, {}, "m")
+    expect(none.thinking).toEqual({ type: "disabled" })
+    expect(none.reasoning_effort).toBeUndefined()
   })
 
   test("nests flat tools into the OpenAI shape", () => {

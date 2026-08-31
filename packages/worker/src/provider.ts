@@ -27,11 +27,22 @@ export async function executeModel(env: Env, inputs: Record<string, unknown>, si
     return env.AI.run(env.AI_MODEL, bindingInputs, options)
   }
   let { url, headers, model } = providerRequest(env, provider)
-  let body = { ...inputs, model, tools: nestTools(inputs.tools) }
+  let body = providerBody(env, inputs, model)
   let response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal })
   if (!response.ok) throw new Error(`${provider} request failed (${response.status}): ${(await response.text()).slice(0, 300)}`)
   if (inputs.stream === true && response.body) return response.body
   return response.json()
+}
+
+export function providerBody(env: Env, inputs: Record<string, unknown>, model: string): Record<string, unknown> {
+  let body: Record<string, unknown> = { ...inputs, model, tools: nestTools(inputs.tools) }
+  // Reasoning tokens count inside max_tokens; give thinking room for the answer.
+  if (typeof body.max_tokens === "number") body.max_tokens = Math.max(body.max_tokens, 32768)
+  // DeepSeek thinks at effort "high" by default. "none" disables thinking;
+  // other values pass through as the OpenAI-style reasoning effort.
+  if (env.AI_REASONING_EFFORT === "none") body.thinking = { type: "disabled" }
+  else if (env.AI_REASONING_EFFORT) body.reasoning_effort = env.AI_REASONING_EFFORT
+  return body
 }
 
 export function providerRequest(env: Env, provider: string): { url: string; headers: Record<string, string>; model: string } {
