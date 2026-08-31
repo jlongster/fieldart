@@ -297,7 +297,6 @@ function OklchPicker({ label, value, onChange }: { label: string; value: string;
   let [inputMode, setInputMode] = useState<'hex' | 'lch'>('lch')
   let [chartMode, setChartMode] = useState<'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness'>('auto')
   let [modifier, setModifier] = useState<'shift' | undefined>(undefined)
-  let [hueGeneratorOpen, setHueGeneratorOpen] = useState(false)
   // Alpha is preserved across edits; the picker itself works in opaque OKLCH.
   let apply = (next: { l: number; c: number; h: number }) => onChange(formatOklch({ ...next, alpha: resolved.alpha }))
   return <ColorPopover label={`Open ${label} color picker`} swatch={cssRgb(value)}>
@@ -306,13 +305,11 @@ function OklchPicker({ label, value, onChange }: { label: string; value: string;
       inputMode={inputMode}
       chartMode={chartMode}
       modifier={modifier}
-      hueGeneratorOpen={hueGeneratorOpen}
       onChange={apply}
       onPreviewChange={apply}
       onInputModeChange={setInputMode}
       onChartModeChange={setChartMode}
       onModifierChange={setModifier}
-      onHueGeneratorOpenChange={setHueGeneratorOpen}
       onPointSelect={() => {}}
       onPointHover={() => {}}
       onProjectionChange={() => {}}

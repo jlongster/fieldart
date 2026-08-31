@@ -316,13 +316,12 @@ function renderGamutPlane(canvas: HTMLCanvasElement, mode: 'okhsv' | 'okhsl' | '
   return true
 }
 
-export function OklchColorPicker({ value, previousValue, inputMode, chartMode, modifier, hueGeneratorOpen, points = [], activePoint, projections = [], onChange, onPreviewChange, onInputModeChange, onChartModeChange, onModifierChange, onHueGeneratorOpenChange, onPointSelect, onPointHover, onProjectionChange, onProjectionEnd }: {
+export function OklchColorPicker({ value, previousValue, inputMode, chartMode, modifier, points = [], activePoint, projections = [], onChange, onPreviewChange, onInputModeChange, onChartModeChange, onModifierChange, onPointSelect, onPointHover, onProjectionChange, onProjectionEnd }: {
   readonly value: OklchColor
   readonly previousValue?: OklchColor
   readonly inputMode: 'hex' | 'lch'
   readonly chartMode: 'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness'
   readonly modifier?: 'shift'
-  readonly hueGeneratorOpen: boolean
   readonly points?: ReadonlyArray<PickerPoint>
   readonly activePoint?: { readonly hue: string; readonly step: HueStep }
   readonly projections?: ReadonlyArray<PointProjection>
@@ -331,7 +330,6 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
   readonly onInputModeChange: (mode: 'hex' | 'lch') => void
   readonly onChartModeChange: (mode: 'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness') => void
   readonly onModifierChange: (modifier: 'shift' | undefined) => void
-  readonly onHueGeneratorOpenChange: (open: boolean) => void
   readonly onPointSelect: (selection: { readonly hue: string; readonly step: HueStep }) => void
   readonly onPointHover: (selection?: { readonly hue: string; readonly step: HueStep }) => void
   readonly onProjectionChange: (update: {
@@ -609,20 +607,8 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
 
   return (
     <div className="w-[244px] font-mono text-[11px] text-[var(--picker-foreground)]" data-chart-mode={availableChartMode} data-effective-chart-mode={effectiveChartMode} data-shift={modifier === 'shift'} data-picker-modifiers ref={mountModifiers}>
-      <div className="mb-1.5 grid h-5 grid-cols-[196px_16px_16px] items-center gap-2">
+      <div className="mb-1.5 grid h-5 grid-cols-[220px_16px] items-center gap-2">
         <span className="truncate text-[10px] text-[var(--picker-muted)]" data-picker-title>{displayTitle}</span>
-        <button
-          className="grid h-4 w-4 cursor-pointer place-items-center rounded-[2px] border-0 bg-transparent p-0 text-[var(--picker-muted)] outline-none hover:text-[var(--picker-foreground)] focus-visible:outline-1 focus-visible:outline-[var(--picker-foreground)] disabled:cursor-default disabled:opacity-35"
-          type="button"
-          aria-label="Hue generator"
-          aria-pressed={hueGeneratorOpen}
-          disabled={multipleSwatches}
-          onClick={() => onHueGeneratorOpenChange(!hueGeneratorOpen)}
-        >
-          <svg className="pointer-events-none" width="14" height="10" viewBox="0 0 14 10" fill="none" aria-hidden="true">
-            <path d="M0.75 5C2.25 0.75 4.75 0.75 7 5C9.25 9.25 11.75 9.25 13.25 5" stroke="currentColor" strokeLinecap="round" />
-          </svg>
-        </button>
         <PickerSelect
           id="picker-chart-mode"
           label="Color chart mode"
