@@ -4,7 +4,7 @@ import { abortArtworkSession, artworkBackendURL, createArtworkSession, requestAr
 import { artworkSession, clearArtworkSession, reconcileArtworkSession, storeArtworkSession, updateArtworkSessionSource } from './assets/artwork-session.ts'
 import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse } from './artwork-worker-protocol.ts'
 import { randomUUID } from './random-uuid.ts'
-import { blankStudyUrl } from './assets/builtin-study-sources.ts'
+import { blankStudySource, blankStudyUrl } from './assets/builtin-study-sources.ts'
 import { createCodeMirrorInspector, type CodeMirrorInspector } from './assets/code-mirror-inspector.ts'
 import { formatArtworkSource } from './assets/code-inspector.ts'
 import { applyArtworkFileRequest, parseArtworkFileRequest } from './assets/artwork-file.ts'
@@ -499,6 +499,22 @@ class WorkspaceController {
   }
 
   clear() { clearArtworkSession(); location.href = blankStudyUrl(location.origin) }
+
+  /** Submit a canned instruction through the normal prompt flow. */
+  submitPrompt(text: string) {
+    updateWorkspace({ promptText: text })
+    return this.promptArtwork()
+  }
+
+  /** Reset to the blank study in place and ask the model for a fresh piece. */
+  async clearAndCreate() {
+    let state = workspaceStore.get(workspaceAtom)
+    if (state.promptPending) return
+    clearArtworkSession()
+    updateWorkspace({ conversationEvents: [], conversationStatus: '' })
+    await this.replaceSource(blankStudySource, 'Untitled study')
+    await this.submitPrompt('Start from this blank canvas and invent a completely new generative artwork. Any subject, any technique — surprise me.')
+  }
 
   private connectConversation(sessionID: string | undefined): Promise<void> {
     if (sessionID && this.conversationSessionID === sessionID && this.conversationSocket) {

@@ -63,7 +63,8 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
   let items = conversationDisplayItems(messages)
   let usage = import.meta.env.DEV ? sessionUsage(events) : undefined
   let blank = items.length === 0 && !status
-  return <section aria-label="Conversation" className="panel thread">
+  return <div className="thread-stack">
+  <section aria-label="Conversation" className="panel thread">
     <header><strong>Conversation</strong>{usage && usage.totalTokens > 0 && <span className="conversation-usage" title={`${usage.promptTokens.toLocaleString()} in (${usage.cachedTokens.toLocaleString()} cached) · ${usage.completionTokens.toLocaleString()} out`}>{formatTokens(usage.totalTokens)} · ~${usage.cost.toFixed(4)}</span>}{!blank && <div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div>}</header>
     {!blank && <div className="conversation-list" ref={workspaceController.setConversationList}>
       <div className="conversation-content" ref={workspaceController.setConversationContent}>
@@ -79,6 +80,11 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
       <ArtworkPrompt id="artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
     </div>
   </section>
+  <div className="thread-suggestions">
+    <button disabled={promptPending || !promptReady} onClick={() => workspaceController.submitPrompt('Make one random edit to the artwork — your choice. Be bold but tasteful.')}>Make random edit</button>
+    <button disabled={promptPending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>Clear and make something new</button>
+  </div>
+  </div>
 }
 
 const UserMessage = memo(function UserMessage({ message }: { message: ConversationMessage }) {
