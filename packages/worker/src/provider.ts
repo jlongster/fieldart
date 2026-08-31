@@ -43,6 +43,8 @@ export function providerRequest(env: Env, provider: string): { url: string; head
   // Authenticated gateway token; with a BYOK key stored in the gateway, this
   // is the only credential needed. A direct provider key overrides BYOK.
   if (env.AI_GATEWAY_TOKEN) headers["cf-aig-authorization"] = `Bearer ${env.AI_GATEWAY_TOKEN}`
+  // Selects which stored BYOK key to use when it is saved under a non-default alias.
+  if (env.AI_GATEWAY_BYOK_ALIAS) headers["cf-aig-byok-alias"] = env.AI_GATEWAY_BYOK_ALIAS
   if (provider === "deepseek" && env.DEEPSEEK_API_KEY) headers["authorization"] = `Bearer ${env.DEEPSEEK_API_KEY}`
   return {
     url: `https://gateway.ai.cloudflare.com/v1/${env.CF_ACCOUNT_ID}/${env.AI_GATEWAY}/${provider}/chat/completions`,

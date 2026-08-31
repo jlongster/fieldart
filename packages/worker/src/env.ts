@@ -14,6 +14,8 @@ export interface Env {
   AI_GATEWAY_TOKEN?: string
   /** Cloudflare account id; needed to build gateway provider URLs. */
   CF_ACCOUNT_ID?: string
+  /** BYOK key alias in the gateway, when stored under a non-default alias. */
+  AI_GATEWAY_BYOK_ALIAS?: string
   /** Optional DeepSeek key sent per-request; unnecessary when the key is stored in the gateway (BYOK). */
   DEEPSEEK_API_KEY?: string
   /** Set to "true" in .dev.vars to expose /api/eval/model for the eval harness. */

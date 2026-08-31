@@ -25,6 +25,11 @@ describe("gateway providers", () => {
     expect(headers.authorization).toBeUndefined()
   })
 
+  test("names the BYOK alias when configured", () => {
+    let { headers } = providerRequest({ ...env, AI_GATEWAY_BYOK_ALIAS: "fieldart" } as unknown as Env, "deepseek")
+    expect(headers["cf-aig-byok-alias"]).toBe("fieldart")
+  })
+
   test("uses a direct provider key when configured", () => {
     let { headers } = providerRequest({ ...env, DEEPSEEK_API_KEY: "sk-x" } as unknown as Env, "deepseek")
     expect(headers.authorization).toBe("Bearer sk-x")
