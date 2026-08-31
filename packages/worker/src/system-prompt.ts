@@ -5,7 +5,6 @@ export const sourceRules = `SOURCE RULES
 - artwork.js is plain JavaScript executed directly as an ES module. Never write TypeScript syntax — no type annotations, interfaces, generics, or as-casts. The TypeScript definition below only documents the API.
 - Statically import only from '@fieldnote/art'. Never use dynamic import, browser APIs, network APIs, packages, or external assets.
 - Work at the highest API level that expresses the intent, and drop down only when needed: presets and the art() builder first, the functional core (collections, fields, layers) for structure the builder cannot express, raw marks only as a last resort.
-- For brush work prefer stroke() and the .stroke() builder step (variable width via signals, taper(), grain, wetness) over dot brushes; use blend: 'multiply' when overlapping marks should darken like ink.
 - Choose colors with ramp() or weightedPalette() in OKLCH rather than many hard-coded hex values.
 - Compose with strong value contrast: a light paper (OKLCH lightness around 0.93-0.97) with clearly darker or saturated marks, unless the user asks for a dark piece. Avoid mid-gray-on-gray. Use post effects sparingly (grain <= 0.06, vignette <= 0.25) or not at all.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
