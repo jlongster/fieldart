@@ -226,6 +226,7 @@ button:disabled { color: var(--text-secondary); cursor: default; }
    Parameter rail, right
    ———————————————————————————————————————————— */
 .rail {
+  anchor-name: --parameters-rail;
   right: 16px;
   top: 50%;
   transform: translateY(-50%);
@@ -411,10 +412,16 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
    Conversation thread, bottom-left
    ———————————————————————————————————————————— */
 .thread {
-  left: 16px;
+  right: 16px;
+  /* Hangs below the centered parameters rail; the fallback (the rail's band
+     top, used when the rail is absent or anchor positioning is unsupported)
+     is 50% minus half the rail's max-height. */
+  position-anchor: --parameters-rail;
+  top: calc(anchor(bottom, calc(50% - min(38vh, 50vh - 70px) - 12px)) + 12px);
   bottom: 16px;
   width: 344px;
-  max-height: min(52vh, 560px);
+  height: fit-content;
+  max-height: stretch;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: hidden;
