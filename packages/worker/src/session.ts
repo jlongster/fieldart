@@ -41,6 +41,8 @@ export class ArtworkSession {
    */
   private generation = 0
   private runningGeneration: number | null = null
+  /** Cancels the running generation's in-flight model stream on abort. */
+  private runAbort: AbortController | null = null
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state
@@ -110,6 +112,8 @@ export class ArtworkSession {
     }
     let gen = ++this.generation
     this.runningGeneration = gen
+    let controller = new AbortController()
+    this.runAbort = controller
     let live = () => gen === this.generation
     // Zombie runs must not write: suppressed events and history keep an
     // aborted run from interleaving with its replacement.
@@ -124,7 +128,7 @@ export class ArtworkSession {
       this.admitPrompt(messages, sessionID, text, body ?? {}, emit, persist)
       await runAgent(
         {
-          callModel: (history, onDelta) => this.callModel(history, onDelta, live),
+          callModel: (history, onDelta) => this.callModel(history, onDelta, live, controller.signal),
           executeTool: (toolRequest) => this.requestBrowser(toolRequest, live),
           emit,
           persist,
@@ -142,6 +146,7 @@ export class ArtworkSession {
       return Response.json({ sessionID, error: { message } }, { status: 502 })
     } finally {
       if (this.runningGeneration === gen) this.runningGeneration = null
+      if (this.runAbort === controller) this.runAbort = null
     }
   }
 
@@ -175,6 +180,10 @@ export class ArtworkSession {
 
   private abort(sessionID: string): Response {
     this.generation++
+    // Actively cancel the in-flight model stream, which also aborts the
+    // upstream inference, rather than only orphaning the run.
+    this.runAbort?.abort()
+    this.runAbort = null
     for (let [id, pending] of this.pendingFiles) {
       this.pendingFiles.delete(id)
       clearTimeout(pending.timer)
@@ -183,11 +192,11 @@ export class ArtworkSession {
     return Response.json({ aborted: true, sessionID }, { status: 202 })
   }
 
-  private async callModel(messages: Message[], onDelta: (delta: string) => void, live: () => boolean): Promise<ModelResult> {
+  private async callModel(messages: Message[], onDelta: (delta: string) => void, live: () => boolean, signal: AbortSignal): Promise<ModelResult> {
     let options = this.env.AI_GATEWAY ? { gateway: { id: this.env.AI_GATEWAY } } : undefined
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (!live()) return { text: "", toolCalls: [] }
+      if (!live() || signal.aborted) return { text: "", toolCalls: [] }
       try {
         let result = await this.env.AI.run(
           this.env.AI_MODEL,
@@ -199,7 +208,7 @@ export class ArtworkSession {
           },
           options,
         )
-        if (result instanceof ReadableStream) return readModelStream(result, onDelta)
+        if (result instanceof ReadableStream) return readModelStream(result, onDelta, signal)
         return parseModelResult(result)
       } catch (error) {
         lastError = error

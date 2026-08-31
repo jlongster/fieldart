@@ -56,6 +56,38 @@ describe("readModelStream", () => {
     expect(result.toolCalls).toEqual([{ id: "c1", name: "edit", arguments: '{"oldString": "a"}' }])
   })
 
+  test("abort cancels the stream mid-read and returns the partial result", async () => {
+    let encoder = new TextEncoder()
+    let cancelled = false
+    let release: (() => void) | undefined
+    let stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (!release) {
+          controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"partial"}}]}\n\n'))
+          // Block the next chunk forever; only an abort can end the read.
+          await new Promise<void>((resolve) => { release = resolve })
+          controller.close()
+        }
+      },
+      cancel() {
+        cancelled = true
+        release?.()
+      },
+    })
+    let controller = new AbortController()
+    let deltas: string[] = []
+    let pending = readModelStream(stream, (delta) => {
+      deltas.push(delta)
+      // Abort as soon as the first delta lands, while read() is blocked.
+      controller.abort()
+    }, controller.signal)
+    let result = await pending
+    expect(deltas).toEqual(["partial"])
+    expect(result.text).toBe("partial")
+    expect(result.toolCalls).toEqual([])
+    expect(cancelled).toBe(true)
+  })
+
   test("assembles legacy per-chunk response text", async () => {
     let deltas: string[] = []
     let result = await readModelStream(sseStream([JSON.stringify({ response: "a" }), JSON.stringify({ response: "b" })]), (d) => deltas.push(d))

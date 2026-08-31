@@ -33,8 +33,12 @@ export function parseModelResult(result: unknown): ModelResult {
  * Consume a Workers AI SSE stream and assemble the final result, reporting
  * text deltas as they arrive. Handles OpenAI chat chunk deltas and the
  * simplified per-chunk `response` shape.
+ *
+ * An aborted signal cancels the underlying stream immediately — including
+ * while blocked waiting for the next chunk — which also aborts the inference
+ * upstream. The partial result assembled so far is returned.
  */
-export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelta: (delta: string) => void): Promise<ModelResult> {
+export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<ModelResult> {
   let decoder = new TextDecoder()
   let buffered = ""
   let text = ""
@@ -79,8 +83,14 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
   }
 
   let reader = stream.getReader()
+  let cancel = () => {
+    reader.cancel().catch(() => {})
+  }
+  if (signal?.aborted) cancel()
+  signal?.addEventListener("abort", cancel, { once: true })
   try {
     while (true) {
+      if (signal?.aborted) break
       let { done, value } = await reader.read()
       if (value) buffered += decoder.decode(value, { stream: true })
       let boundary
@@ -94,6 +104,7 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
       if (done) break
     }
   } finally {
+    signal?.removeEventListener("abort", cancel)
     reader.releaseLock()
   }
 
