@@ -95,7 +95,7 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
 function ExternalAgentPanel({ controlID, agentActive }: { controlID: string; agentActive: boolean }) {
   let mcpUrl = `${location.origin}/mcp`
   let configSnippet = `"mcp": {\n  "fieldart": { "type": "remote", "url": "${mcpUrl}" }\n}`
-  let kickoffPrompt = `Edit the FieldArt artwork with control ID ${controlID} using the fieldart MCP tools. Call fieldart_api_reference first to learn the language, then fieldart_read to see the current source. Build something you think is beautiful`
+  let kickoffPrompt = `Edit the FieldArt artwork with control ID ${controlID} using the fieldart MCP tools. Call fieldart_api_reference first to learn the language, then fieldart_read to see the current source. Build something you think is beautiful, and define parameters for the different aspects of the artwork`
   return <div className="thread-stack">
     <section aria-label="External agent" className="panel thread external-agent">
       <header><strong>External agent</strong><div className="conversation-actions"><button onClick={() => workspaceController.exitExternalAgent()}>Back to conversation</button></div></header>
