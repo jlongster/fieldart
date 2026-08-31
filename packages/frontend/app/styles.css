@@ -243,6 +243,15 @@ button:disabled { color: var(--text-secondary); cursor: default; }
 }
 /* With group titles hidden, a single divider marks each group boundary. */
 .rail-cells fieldset + fieldset { border-top: 1px solid var(--border-subtle); }
+/* Slightly darker labels and sliders inside the parameter rail. */
+.rail .range-control > span,
+.rail .boolean-control > span,
+.rail .color-control > span,
+.rail .text-control > span { color: #6f6f6f; }
+.rail .range-control > input[type="range"] {
+  --slider-fill: #a6a6a6;
+  --slider-track: rgba(0, 0, 0, 0.09);
+}
 .rail-head b { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); }
 .rail-head button {
   min-height: 22px;
