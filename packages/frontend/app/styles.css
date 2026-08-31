@@ -407,8 +407,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 }
 .color-space-control { position: relative; }
 
+/* Mirrors .rail-head vertically: 8px against the divider, 10px at the panel edge. */
 .rail-footer {
-  padding: 8px 14px 12px;
+  padding: 8px 14px 10px;
   border-top: 1px solid var(--border-subtle);
 }
 
