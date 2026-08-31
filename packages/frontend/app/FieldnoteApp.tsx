@@ -25,11 +25,12 @@ export function FieldnoteApp() {
         </div>
       </section>
 
-      <nav aria-label="Study actions" className="corner-actions">
-        <button onClick={() => workspaceController.newSeed()}>New seed</button>
+      <nav aria-label="Study actions" className="panel verb-panel">
+        <button onClick={() => workspaceController.newSeed()}>Reseed</button>
         <button onClick={() => workspaceController.toggleCode()}>Code</button>
+        <button onClick={() => workspaceController.clear()}>Clear</button>
+        <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
-      <button className="primary export-button" onClick={() => workspaceController.exportPng()}>Export</button>
 
       <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">

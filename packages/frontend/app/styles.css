@@ -195,32 +195,9 @@ button:disabled { color: var(--text-secondary); cursor: default; }
   box-shadow: var(--panel-shadow);
 }
 
-/* Loose corner actions: muted secondary verbs top-left, no panel chrome. */
-.corner-actions {
-  position: absolute;
-  z-index: 10;
-  top: 16px;
-  left: 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.corner-actions button {
-  min-height: 30px;
-  padding: 6px 10px;
-  color: var(--text-secondary);
-}
-.corner-actions button:hover:not(:disabled) { color: var(--text-primary); }
-
-/* Export: the dark button pinned top-right, no container. */
-.export-button {
-  position: absolute;
-  z-index: 10;
-  top: 16px;
-  right: 16px;
-  min-height: 30px;
-  padding: 6px 12px;
-}
+/* verbs, top-right */
+.verb-panel { top: 16px; right: 16px; display: flex; gap: 2px; padding: 4px; }
+.verb-panel button { min-height: 30px; padding: 6px 12px; }
 
 /* whisper, bottom-right */
 .whisper {
