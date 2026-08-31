@@ -120,7 +120,7 @@ function ConversationPartView({ part }: { part: ConversationPart }) {
 function ReasoningPart({ part }: { part: Extract<ConversationPart, { type: 'reasoning' }> }) {
   let summary = reasoningSummary(part.text)
   return <details className="conversation-disclosure conversation-reasoning-details">
-    <summary><span>{summary.title ?? 'Thought'}</span></summary>
+    <summary><span>{summary.title ?? 'thought'}</span></summary>
     <div className="conversation-reasoning-content">
       {summary.body ? <Markdown text={summary.body} streaming={part.streaming} /> : <span className="conversation-reasoning-pending" aria-label="Reasoning in progress" />}
     </div>
