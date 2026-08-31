@@ -61,6 +61,7 @@ export class ArtworkSession {
     if (url.pathname === "/events") return this.connect(request)
     if (url.pathname === "/prompt" && request.method === "POST") return this.prompt(request, sessionID)
     if (url.pathname === "/abort" && request.method === "POST") return this.abort(sessionID)
+    if (url.pathname === "/tool" && request.method === "POST") return this.tool(request)
     return new Response("Not found", { status: 404 })
   }
 
@@ -241,7 +242,19 @@ export class ArtworkSession {
   }
 
   /** Ask a connected browser to run a tool. Resolves to an outcome, never throws. */
-  private async requestBrowser(request: ToolRequest, live: () => boolean): Promise<ToolOutcome> {
+  /**
+   * External-agent tool execution (the MCP path). Forwards the request to the
+   * connected tab and returns the browser's verdict. External requests are
+   * flagged so the tab marks its source dirty for any later internal prompt.
+   */
+  private async tool(request: Request): Promise<Response> {
+    let body = (await request.json().catch(() => undefined)) as Record<string, unknown> | undefined
+    if (!body || typeof body.type !== "string") return Response.json({ ok: false, error: "Invalid tool request" }, { status: 400 })
+    let outcome = await this.requestBrowser(body as ToolRequest, () => true, true)
+    return Response.json(outcome)
+  }
+
+  private async requestBrowser(request: ToolRequest, live: () => boolean, external = false): Promise<ToolOutcome> {
     // The browser reconnects after transient socket drops; give it a grace
     // period instead of failing the tool call instantly.
     let sockets = this.state.getWebSockets()
@@ -260,7 +273,7 @@ export class ArtworkSession {
         resolve({ ok: false, error: "The browser did not answer the artwork tool request" })
       }, fileRequestTimeoutMs)
       this.pendingFiles.set(id, { resolve, timer })
-      let frame = JSON.stringify({ type: "fieldart.file.request", id, request })
+      let frame = JSON.stringify({ type: "fieldart.file.request", id, request, ...(external ? { external: true } : {}) })
       for (let socket of sockets) socket.send(frame)
     })
   }

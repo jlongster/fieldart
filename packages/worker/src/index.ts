@@ -1,10 +1,13 @@
 import type { Env } from "./env"
+import { handleMcp } from "./mcp"
 import { executeModel } from "./provider"
 import { ArtworkSession } from "./session"
 
 export { ArtworkSession }
 
 const sessionRoute = /^\/api\/session\/([^/]+)\/(events|abort)$/
+// External-agent control channel: same DO machinery, disjoint ID namespace (ctl_…).
+const controlRoute = /^\/api\/control\/([^/]+)\/(events|tool)$/
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -43,7 +46,8 @@ export default {
       })
       return Response.json(result)
     }
-    let match = url.pathname.match(sessionRoute)
+    if (url.pathname === "/mcp") return handleMcp(request, env)
+    let match = url.pathname.match(sessionRoute) ?? url.pathname.match(controlRoute)
     if (match) {
       let sessionID = decodeURIComponent(match[1])
       return sessionStub(env, sessionID).fetch(new Request(sessionURL(match[2], sessionID), request))

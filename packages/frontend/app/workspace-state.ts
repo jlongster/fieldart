@@ -23,6 +23,10 @@ export interface WorkspaceState {
   renderFailed: boolean
   renderProcessing: boolean
   showDebug: boolean
+  /** External-agent takeover: the tab is driven over MCP instead of the conversation. */
+  externalAgent: boolean
+  controlID: string
+  controlAgentActive: boolean
   debug: DebugMetrics
 }
 
@@ -59,6 +63,9 @@ export const workspaceAtom = atom<WorkspaceState>({
   renderFailed: false,
   renderProcessing: false,
   showDebug: false,
+  externalAgent: false,
+  controlID: '',
+  controlAgentActive: false,
   debug: {
     operation: 'Waiting',
     evaluationMs: 0,

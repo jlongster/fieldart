@@ -508,6 +508,87 @@ class WorkspaceController {
     return this.promptArtwork()
   }
 
+  /**
+   * External-agent takeover: the tab is controlled over MCP through a control
+   * ID instead of the built-in conversation. The control channel reuses the
+   * same tool protocol on its own WebSocket; edits mark the source dirty so a
+   * later internal prompt re-anchors correctly.
+   */
+  useExternalAgent() {
+    let controlID = workspaceStore.get(workspaceAtom).controlID || sessionStorage.getItem('fieldart-control-id') || `ctl_${randomUUID().replaceAll('-', '')}`
+    sessionStorage.setItem('fieldart-control-id', controlID)
+    this.cancelPrompt()
+    updateWorkspace({ externalAgent: true, controlID })
+    this.connectControl(controlID)
+  }
+
+  exitExternalAgent() {
+    updateWorkspace({ externalAgent: false, controlAgentActive: false })
+    this.controlSocket?.close()
+    this.controlSocket = undefined
+  }
+
+  private controlSocket: WebSocket | undefined
+  private controlPingTimer: ReturnType<typeof setInterval> | undefined
+
+  private connectControl(controlID: string) {
+    if (this.controlSocket) return
+    let url = new URL(`/api/control/${encodeURIComponent(controlID)}/events`, artworkBackendURL)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    let socket = new WebSocket(url)
+    this.controlSocket = socket
+    socket.addEventListener('open', () => {
+      clearInterval(this.controlPingTimer)
+      this.controlPingTimer = setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send('ping')
+      }, 20_000)
+    }, { once: true })
+    socket.addEventListener('message', (event) => {
+      if (socket !== this.controlSocket || typeof event.data !== 'string' || event.data === 'pong') return
+      let value: unknown
+      try {
+        value = JSON.parse(event.data)
+      } catch {
+        return
+      }
+      if (!isRecord(value) || value.type !== 'fieldart.file.request' || typeof value.id !== 'string' || !isRecord(value.request)) return
+      let id = value.id
+      let request = value.request
+      updateWorkspace({ controlAgentActive: true })
+      this.artworkToolQueue.run(() => this.executeArtworkFileRequest(request)).then(
+        (result) => {
+          // External edits invalidate the internal model's view of the file.
+          if (request.type === 'edit' || request.type === 'write') this.sourceDirty = true
+          if (request.type === 'set_parameters') this.parametersDirty = true
+          socket.send(JSON.stringify({ type: 'fieldart.file.response', id, ok: true, result }))
+        },
+        (error) => {
+          socket.send(JSON.stringify({
+            type: 'fieldart.file.response',
+            id,
+            ok: false,
+            error: error instanceof Error ? error.message : 'Artwork tool failed',
+            source: workspaceStore.get(workspaceAtom).source,
+          }))
+        },
+      )
+    })
+    socket.addEventListener('close', () => {
+      if (socket !== this.controlSocket) return
+      this.controlSocket = undefined
+      clearInterval(this.controlPingTimer)
+      this.controlPingTimer = undefined
+      // Reconnect while external mode remains active.
+      let state = workspaceStore.get(workspaceAtom)
+      if (state.externalAgent && state.controlID === controlID) {
+        setTimeout(() => {
+          let current = workspaceStore.get(workspaceAtom)
+          if (current.externalAgent && current.controlID === controlID && !this.controlSocket) this.connectControl(controlID)
+        }, 2000)
+      }
+    })
+  }
+
   /** Reset to the blank study in place and ask the model for a fresh piece. */
   async clearAndCreate() {
     let state = workspaceStore.get(workspaceAtom)

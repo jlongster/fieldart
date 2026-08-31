@@ -34,7 +34,7 @@ export function FieldnoteApp() {
         <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
 
-      {hasParameters && <aside aria-label="Study controls" className="panel rail">
+      {hasParameters && !state.externalAgent && <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
           <b>Parameters</b>
           <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
@@ -46,7 +46,9 @@ export function FieldnoteApp() {
         </div>
       </aside>}
 
-      <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />
+      {state.externalAgent
+        ? <ExternalAgentPanel controlID={state.controlID} agentActive={state.controlAgentActive} />
+        : <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />}
 
       {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
 
@@ -85,7 +87,34 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
   </section>
   <div className="thread-suggestions">
     <button disabled={pending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>Make something new</button>
+    <button onClick={() => workspaceController.useExternalAgent()}>Use external agent</button>
   </div>
+  </div>
+}
+
+function ExternalAgentPanel({ controlID, agentActive }: { controlID: string; agentActive: boolean }) {
+  let mcpUrl = `${location.origin}/mcp`
+  let configSnippet = `"mcp": {\n  "fieldart": { "type": "remote", "url": "${mcpUrl}" }\n}`
+  let kickoffPrompt = `Edit the FieldArt artwork with control ID ${controlID} using the fieldart MCP tools. Call fieldart_api_reference first to learn the language, then fieldart_read to see the current source.`
+  return <div className="thread-stack">
+    <section aria-label="External agent" className="panel thread external-agent">
+      <header><strong>External agent</strong><div className="conversation-actions"><button onClick={() => workspaceController.exitExternalAgent()}>Back to conversation</button></div></header>
+      <div className="external-agent-body">
+        <p className="external-agent-step">1 · Add the FieldArt MCP server to your agent (OpenCode, Claude Code, anything MCP):</p>
+        <CopyBlock text={configSnippet} />
+        <p className="external-agent-step">2 · Paste this prompt into your agent to hand it the artwork:</p>
+        <CopyBlock text={kickoffPrompt} />
+        <p className={`external-agent-status ${agentActive ? 'active' : ''}`}>{agentActive ? 'Agent connected' : 'Waiting for an agent…'}</p>
+      </div>
+    </section>
+  </div>
+}
+
+function CopyBlock({ text }: { text: string }) {
+  let [copied, setCopied] = useState(false)
+  return <div className="copy-block">
+    <pre><code>{text}</code></pre>
+    <button onClick={() => { navigator.clipboard.writeText(text).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1500) }}>{copied ? 'Copied' : 'Copy'}</button>
   </div>
 }
 
