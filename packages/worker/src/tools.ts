@@ -1,6 +1,6 @@
 export type ToolRequest =
-  | { type: "edit"; path: "artwork.ts"; oldString: string; newString: string; replaceAll?: boolean }
-  | { type: "write"; path: "artwork.ts"; content: string }
+  | { type: "edit"; path: "artwork.js"; oldString: string; newString: string; replaceAll?: boolean }
+  | { type: "write"; path: "artwork.js"; content: string }
   | { type: "set_parameters"; changes: Record<string, string | number | boolean> }
   | { type: "screenshot" }
 
@@ -19,7 +19,7 @@ export interface ToolResult {
 
 /**
  * Result of asking the browser to run a tool. Failures carry the current
- * artwork.ts source so the model can recover without a read tool.
+ * artwork.js source so the model can recover without a read tool.
  */
 export interface ToolOutcome {
   ok: boolean
@@ -30,7 +30,7 @@ export interface ToolOutcome {
 
 const path = {
   type: "string",
-  enum: ["artwork.ts"],
+  enum: ["artwork.js"],
   description: "The artwork source file path",
 }
 
@@ -38,7 +38,7 @@ export const artworkTools = [
   {
     name: "edit",
     description:
-      "Replace exact text in artwork.ts. Copy oldString exactly from the current file contents in this conversation. The edit fails if oldString is absent or non-unique unless replaceAll is true. Failed edits leave the file unchanged and return the current file contents.",
+      "Replace exact text in artwork.js. Copy oldString exactly from the current file contents in this conversation. The edit fails if oldString is absent or non-unique unless replaceAll is true. Failed edits leave the file unchanged and return the current file contents.",
     parameters: {
       type: "object",
       properties: {
@@ -52,7 +52,7 @@ export const artworkTools = [
   },
   {
     name: "write",
-    description: "Replace the complete contents of artwork.ts. Prefer edit for focused changes.",
+    description: "Replace the complete contents of artwork.js. Prefer edit for focused changes.",
     parameters: {
       type: "object",
       properties: {
@@ -71,7 +71,7 @@ export const artworkTools = [
   {
     name: "set_parameters",
     description:
-      "Set current values for the artwork's existing parameters without editing code. Use this whenever a request is covered by a parameter (colors, counts, sizes). Values must match the parameter definitions in artwork.ts.",
+      "Set current values for the artwork's existing parameters without editing code. Use this whenever a request is covered by a parameter (colors, counts, sizes). Values must match the parameter definitions in artwork.js.",
     parameters: {
       type: "object",
       properties: {
@@ -90,7 +90,7 @@ export function parseToolCall(name: unknown, args: unknown): ToolRequest {
   if (!isRecord(input)) input = {}
   if (name === "write") {
     if (typeof input.content !== "string") throw new Error("write requires a content string")
-    return { type: "write", path: "artwork.ts", content: input.content }
+    return { type: "write", path: "artwork.js", content: input.content }
   }
   if (name === "edit") {
     if (typeof input.oldString !== "string" || typeof input.newString !== "string") {
@@ -98,7 +98,7 @@ export function parseToolCall(name: unknown, args: unknown): ToolRequest {
     }
     return {
       type: "edit",
-      path: "artwork.ts",
+      path: "artwork.js",
       oldString: input.oldString,
       newString: input.newString,
       ...(input.replaceAll === true ? { replaceAll: true } : {}),
@@ -126,13 +126,13 @@ export function toolResultText(request: ToolRequest, result: ToolResult): string
     return result.parameters ? `${message}\nCurrent parameter values: ${JSON.stringify(result.parameters)}` : message
   }
   if (request.type === "screenshot") return "Screenshot captured. The image follows in the next message."
-  return result.message ?? (request.type === "edit" ? "Edited artwork.ts successfully" : "Wrote artwork.ts successfully")
+  return result.message ?? (request.type === "edit" ? "Edited artwork.js successfully" : "Wrote artwork.js successfully")
 }
 
 /** Model-facing failure text. Includes the current source so the model can recover. */
 export function toolFailureText(error: string, source: string | undefined): string {
   if (!source) return `Error: ${error}`
-  return `Error: ${error}\n\nThe file was not changed. Current artwork.ts:\n\`\`\`ts\n${source}\n\`\`\``
+  return `Error: ${error}\n\nThe file was not changed. Current artwork.js:\n\`\`\`js\n${source}\n\`\`\``
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

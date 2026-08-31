@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { resolvePublicArtImport } from './generated-artwork.ts'
+import { resolvePublicArtImport } from './generated-artwork.js'
 
 describe('generated artwork imports', () => {
   test('rewrites the public Fieldnote module', () => {

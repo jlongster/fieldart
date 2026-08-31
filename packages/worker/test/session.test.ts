@@ -14,7 +14,7 @@ describe("repairDanglingToolCalls", () => {
           { id: "call_2", type: "function", function: { name: "screenshot", arguments: "{}" } },
         ],
       },
-      { role: "tool", tool_call_id: "call_1", name: "edit", content: "Edited artwork.ts successfully" },
+      { role: "tool", tool_call_id: "call_1", name: "edit", content: "Edited artwork.js successfully" },
       // call_2 dangles: the run was aborted before the screenshot resolved.
       { role: "user", content: "actually make it red" },
     ]

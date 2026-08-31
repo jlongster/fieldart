@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 
 import { scene } from '../generative/scene.ts'
 import type { Scene } from '../generative/types.ts'
-import { defineArtwork } from './artwork.ts'
+import { defineArtwork } from './artwork.js'
 import {
   ArtworkRuntime,
   type ArtworkModule,

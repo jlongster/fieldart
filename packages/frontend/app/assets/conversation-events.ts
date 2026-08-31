@@ -112,14 +112,14 @@ function toolCallText(name: string, input: unknown) {
 
 function editChange(value: unknown) {
   if (!isRecord(value) || typeof value.oldString !== 'string' || typeof value.newString !== 'string') return
-  let path = typeof value.path === 'string' ? value.path : 'artwork.ts'
+  let path = typeof value.path === 'string' ? value.path : 'artwork.js'
   return artworkPatch(path, value.oldString, value.newString)
 }
 
 function completedEdit(value: unknown) {
   if (!isRecord(value) || typeof value.patch !== 'string') return
   return {
-    path: typeof value.path === 'string' ? value.path : 'artwork.ts',
+    path: typeof value.path === 'string' ? value.path : 'artwork.js',
     patch: value.patch,
     additions: typeof value.additions === 'number' ? value.additions : undefined,
     deletions: typeof value.deletions === 'number' ? value.deletions : undefined,

@@ -181,7 +181,7 @@ export class ArtworkSession {
     if (messages.length === 0) {
       if (source) push({ role: "user", content: anchorText("This conversation edits the artwork below.", source, parameters) })
     } else if (body.sourceEdited === true && source) {
-      push({ role: "user", content: anchorText("The user manually edited artwork.ts. Discard your working copy.", source, parameters) })
+      push({ role: "user", content: anchorText("The user manually edited artwork.js. Discard your working copy.", source, parameters) })
       emit("conversation.source.updated", { sessionID })
     } else if (body.parametersEdited === true && parameters) {
       push({ role: "user", content: `The user changed parameter values. Current parameter values: ${JSON.stringify(parameters)}` })
@@ -306,7 +306,7 @@ export function estimateCost(model: string, usage: { promptTokens: number; compl
 }
 
 function anchorText(preamble: string, source: string, parameters: Record<string, unknown> | undefined): string {
-  let parts = [preamble, `Current artwork.ts:\n\`\`\`ts\n${source}\n\`\`\``]
+  let parts = [preamble, `Current artwork.js:\n\`\`\`js\n${source}\n\`\`\``]
   if (parameters) parts.push(`Current parameter values: ${JSON.stringify(parameters)}`)
   return parts.join("\n\n")
 }

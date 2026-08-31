@@ -49,30 +49,30 @@ describe('conversation events', () => {
   test('projects tool lifecycle into readable states without raw JSON', () => {
     let events = [
       { id: 'evt_1', type: 'conversation.assistant', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant' } },
-      { id: 'evt_2', type: 'conversation.tool.called', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant', callID: 'call_1', tool: 'read', input: { path: 'artwork.ts' } } },
-      { id: 'evt_3', type: 'conversation.tool.success', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant', callID: 'call_1', content: 'Read artwork.ts' } },
+      { id: 'evt_2', type: 'conversation.tool.called', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant', callID: 'call_1', tool: 'read', input: { path: 'artwork.js' } } },
+      { id: 'evt_3', type: 'conversation.tool.success', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_assistant', callID: 'call_1', content: 'Read artwork.js' } },
     ]
     expect(conversationFromEvents(events)[0]?.content).toEqual([
-      { id: 'tool:call_1', type: 'tool', name: 'read', status: 'completed', text: 'Read artwork.ts' },
+      { id: 'tool:call_1', type: 'tool', name: 'read', status: 'completed', text: 'Read artwork.js' },
     ])
   })
 
   test('preserves exact edit input after the tool completes', () => {
-    let patch = '--- artwork.ts\n+++ artwork.ts\n@@ -1 +1 @@\n-const color = red\n+const color = blue\n'
+    let patch = '--- artwork.js\n+++ artwork.js\n@@ -1 +1 @@\n-const color = red\n+const color = blue\n'
     let events = [
-      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.ts', oldString: 'red', newString: 'blue' } } },
-      { id: 'evt_2', type: 'conversation.tool.success', properties: { assistantMessageID: 'msg_1', callID: 'call_1', structured: { path: 'artwork.ts', patch, additions: 1, deletions: 1 }, content: 'Edited artwork.ts successfully' } },
+      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.js', oldString: 'red', newString: 'blue' } } },
+      { id: 'evt_2', type: 'conversation.tool.success', properties: { assistantMessageID: 'msg_1', callID: 'call_1', structured: { path: 'artwork.js', patch, additions: 1, deletions: 1 }, content: 'Edited artwork.js successfully' } },
     ]
     expect(conversationFromEvents(events)[0]?.content).toEqual([
-      { id: 'tool:call_1', type: 'tool', name: 'edit', status: 'completed', text: 'Edited artwork.ts successfully', edit: { path: 'artwork.ts', patch, additions: 1, deletions: 1 } },
+      { id: 'tool:call_1', type: 'tool', name: 'edit', status: 'completed', text: 'Edited artwork.js successfully', edit: { path: 'artwork.js', patch, additions: 1, deletions: 1 } },
     ])
   })
 
   test('keeps validation failures on successful edit results as warnings', () => {
-    let patch = '--- artwork.ts\n+++ artwork.ts\n@@ -1 +1 @@\n-zigzag()\n+circle()\n'
+    let patch = '--- artwork.js\n+++ artwork.js\n@@ -1 +1 @@\n-zigzag()\n+circle()\n'
     let events = [
-      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.ts', oldString: 'zigzag()', newString: 'circle()' } } },
-      { id: 'evt_2', type: 'conversation.tool.success', properties: { assistantMessageID: 'msg_1', callID: 'call_1', structured: { path: 'artwork.ts', patch, additions: 1, deletions: 1, validationError: 'circle is not defined' }, content: 'The edit was applied, but artwork.ts failed validation: circle is not defined' } },
+      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.js', oldString: 'zigzag()', newString: 'circle()' } } },
+      { id: 'evt_2', type: 'conversation.tool.success', properties: { assistantMessageID: 'msg_1', callID: 'call_1', structured: { path: 'artwork.js', patch, additions: 1, deletions: 1, validationError: 'circle is not defined' }, content: 'The edit was applied, but artwork.js failed validation: circle is not defined' } },
     ]
     expect(conversationFromEvents(events)[0]?.content[0]).toMatchObject({
       type: 'tool',
@@ -84,11 +84,11 @@ describe('conversation events', () => {
 
   test('generates a valid attempted diff when an edit fails before structured output', () => {
     let events = [
-      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.ts', oldString: 'import {\n  zigzag,\n} from "@fieldnote/art"', newString: 'import {\n  circle,\n} from "@fieldnote/art"' } } },
-      { id: 'evt_2', type: 'conversation.tool.failed', properties: { assistantMessageID: 'msg_1', callID: 'call_1', error: 'artwork.ts failed validation: circle is not defined' } },
+      { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'edit', input: { path: 'artwork.js', oldString: 'import {\n  zigzag,\n} from "@fieldnote/art"', newString: 'import {\n  circle,\n} from "@fieldnote/art"' } } },
+      { id: 'evt_2', type: 'conversation.tool.failed', properties: { assistantMessageID: 'msg_1', callID: 'call_1', error: 'artwork.js failed validation: circle is not defined' } },
     ]
     let part = conversationFromEvents(events)[0]?.content[0]
-    expect(part).toMatchObject({ type: 'tool', status: 'error', text: 'artwork.ts failed validation: circle is not defined' })
+    expect(part).toMatchObject({ type: 'tool', status: 'error', text: 'artwork.js failed validation: circle is not defined' })
     expect(part?.type === 'tool' ? part.edit?.patch : '').toContain('-  zigzag,')
     expect(part?.type === 'tool' ? part.edit?.patch : '').toContain('+  circle,')
   })
@@ -97,11 +97,11 @@ describe('conversation events', () => {
     let events = [
       { id: 'evt_1', type: 'conversation.assistant', properties: { assistantMessageID: 'msg_1' } },
       { id: 'evt_2', type: 'conversation.text', properties: { assistantMessageID: 'msg_1', textID: 'shared', text: 'Final answer' } },
-      { id: 'evt_3', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'shared', tool: 'read', input: { path: 'artwork.ts' } } },
+      { id: 'evt_3', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'shared', tool: 'read', input: { path: 'artwork.js' } } },
     ]
     expect(conversationFromEvents(events)[0]?.content).toEqual([
       { id: 'text:shared', type: 'text', text: 'Final answer', streaming: false },
-      { id: 'tool:shared', type: 'tool', name: 'read', status: 'running', text: 'Reading artwork.ts' },
+      { id: 'tool:shared', type: 'tool', name: 'read', status: 'running', text: 'Reading artwork.js' },
     ])
   })
 

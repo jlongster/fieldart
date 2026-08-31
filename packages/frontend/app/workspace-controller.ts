@@ -61,7 +61,7 @@ class WorkspaceController {
   private conversationPinned = true
   private readonly artworkToolQueue = new SerialQueue()
   /**
-   * True when the model's knowledge of artwork.ts may be stale: any source
+   * True when the model's knowledge of artwork.js may be stale: any source
    * change outside the AI tool path. Starts true so restored sessions
    * re-anchor on their first prompt.
    */
@@ -609,19 +609,19 @@ class WorkspaceController {
     if (!applied) {
       // Validate-then-commit: the render worker kept the previous artwork
       // running, so reverting is just restoring the visible source state.
-      let error = workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '') || 'artwork.ts failed validation'
+      let error = workspaceStore.get(workspaceAtom).status.replace(/^Preview failed:\s*/, '') || 'artwork.js failed validation'
       updateWorkspace({ source: current, status: 'URL source preview · Not saved', renderNotice: '', renderFailed: false, renderProcessing: false })
       this.codeInspector?.setSource(current)
       if (this.viewport) this.viewport.dataset.ready = 'true'
-      throw new Error(`artwork.ts failed validation: ${error}`)
+      throw new Error(`artwork.js failed validation: ${error}`)
     }
     await this.adoptChangedParameterDefaults(previousDefinitions)
     this.commitSourceUrl(source, workspaceStore.get(workspaceAtom).name)
     updateArtworkSessionSource(source)
     this.sourceDirty = false
     return operation.type === 'edit'
-      ? { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', current, source) }
-      : { message: 'Wrote artwork.ts successfully' }
+      ? { message: 'Edited artwork.js successfully', ...artworkPatch('artwork.js', current, source) }
+      : { message: 'Wrote artwork.js successfully' }
   }
 
   /**

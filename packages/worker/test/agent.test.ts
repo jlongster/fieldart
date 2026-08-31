@@ -32,19 +32,19 @@ describe("runAgent", () => {
         { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "red", newString: "blue" } }] },
         { text: "Done: the color is now blue.", reasoning: "", toolCalls: [] },
       ],
-      [{ ok: true, result: { message: "Edited artwork.ts successfully", patch: "p", additions: 1, deletions: 1 } }],
+      [{ ok: true, result: { message: "Edited artwork.js successfully", patch: "p", additions: 1, deletions: 1 } }],
     )
     let messages: Message[] = [{ role: "user", content: "make it blue" }]
     await runAgent(deps, "ses_1", messages)
 
-    expect(requests).toEqual([{ type: "edit", path: "artwork.ts", oldString: "red", newString: "blue" }])
+    expect(requests).toEqual([{ type: "edit", path: "artwork.js", oldString: "red", newString: "blue" }])
     expect(events.map((event) => event.type)).toEqual([
       "conversation.assistant",
       "conversation.tool.called",
       "conversation.tool.success",
       "conversation.text",
     ])
-    expect(persisted.at(-2)).toMatchObject({ role: "tool", tool_call_id: "call_1", content: "Edited artwork.ts successfully" })
+    expect(persisted.at(-2)).toMatchObject({ role: "tool", tool_call_id: "call_1", content: "Edited artwork.js successfully" })
     expect(persisted.at(-1)).toEqual({ role: "assistant", content: "Done: the color is now blue." })
     expect(messages).toHaveLength(1 + persisted.length)
   })
@@ -55,12 +55,12 @@ describe("runAgent", () => {
         { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "missing", newString: "x" } }] },
         { text: "Could not apply the change.", reasoning: "", toolCalls: [] },
       ],
-      [{ ok: false, error: "oldString was not found in artwork.ts", source: "current source" }],
+      [{ ok: false, error: "oldString was not found in artwork.js", source: "current source" }],
     )
     await runAgent(deps, "ses_1", [{ role: "user", content: "edit" }])
 
     let failed = events.find((event) => event.type === "conversation.tool.failed")
-    expect(failed?.properties.error).toBe("oldString was not found in artwork.ts")
+    expect(failed?.properties.error).toBe("oldString was not found in artwork.js")
     let toolRow = persisted.find((message) => message.role === "tool")
     expect(String(toolRow?.content)).toContain("current source")
   })

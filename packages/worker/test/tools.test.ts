@@ -6,7 +6,7 @@ describe("parseToolCall", () => {
   test("parses edit calls with JSON string arguments", () => {
     expect(parseToolCall("edit", JSON.stringify({ oldString: "a", newString: "b", replaceAll: true }))).toEqual({
       type: "edit",
-      path: "artwork.ts",
+      path: "artwork.js",
       oldString: "a",
       newString: "b",
       replaceAll: true,
@@ -14,7 +14,7 @@ describe("parseToolCall", () => {
   })
 
   test("parses write calls", () => {
-    expect(parseToolCall("write", { content: "source" })).toEqual({ type: "write", path: "artwork.ts", content: "source" })
+    expect(parseToolCall("write", { content: "source" })).toEqual({ type: "write", path: "artwork.js", content: "source" })
   })
 
   test("parses screenshot calls", () => {
@@ -29,7 +29,7 @@ describe("parseToolCall", () => {
   })
 
   test("rejects unknown and removed tools and invalid input", () => {
-    expect(() => parseToolCall("read", { path: "artwork.ts" })).toThrow("Unknown tool: read")
+    expect(() => parseToolCall("read", { path: "artwork.js" })).toThrow("Unknown tool: read")
     expect(() => parseToolCall("edit", { oldString: "a" })).toThrow("edit requires oldString and newString strings")
     expect(() => parseToolCall("write", {})).toThrow("write requires a content string")
     expect(() => parseToolCall("set_parameters", { changes: {} })).toThrow("set_parameters requires a changes object")
@@ -39,8 +39,8 @@ describe("parseToolCall", () => {
 
 describe("tool result text", () => {
   test("summarizes edits", () => {
-    let request = { type: "edit", path: "artwork.ts", oldString: "a", newString: "b" } as const
-    expect(toolResultText(request, { message: "Edited artwork.ts successfully" })).toBe("Edited artwork.ts successfully")
+    let request = { type: "edit", path: "artwork.js", oldString: "a", newString: "b" } as const
+    expect(toolResultText(request, { message: "Edited artwork.js successfully" })).toBe("Edited artwork.js successfully")
   })
 
   test("includes current parameter values for set_parameters", () => {
@@ -51,7 +51,7 @@ describe("tool result text", () => {
   })
 
   test("failure text embeds the current source when available", () => {
-    expect(toolFailureText("oldString was not found in artwork.ts", "let a = 1")).toContain("Current artwork.ts:\n```ts\nlet a = 1\n```")
+    expect(toolFailureText("oldString was not found in artwork.js", "let a = 1")).toContain("Current artwork.js:\n```js\nlet a = 1\n```")
     expect(toolFailureText("boom", undefined)).toBe("Error: boom")
   })
 })
