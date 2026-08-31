@@ -81,8 +81,7 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
     </div>
   </section>
   <div className="thread-suggestions">
-    {!blank && <button disabled={promptPending || !promptReady} onClick={() => workspaceController.submitPrompt('Make one random edit to the artwork — your choice. Be bold but tasteful.')}>Make random edit</button>}
-    <button disabled={promptPending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>{blank ? 'Make something new' : 'Clear and make something new'}</button>
+    <button disabled={promptPending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>Make something new</button>
   </div>
   </div>
 }
