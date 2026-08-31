@@ -25,9 +25,11 @@ export function FieldnoteApp() {
         </div>
       </section>
 
-      <nav aria-label="Study actions" className="panel verb-panel">
-        <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
+      <nav aria-label="Study actions" className="corner-actions">
+        <button onClick={() => workspaceController.newSeed()}>New seed</button>
+        <button onClick={() => workspaceController.toggleCode()}>Code</button>
       </nav>
+      <button className="primary export-button" onClick={() => workspaceController.exportPng()}>Export</button>
 
       <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
@@ -38,10 +40,6 @@ export function FieldnoteApp() {
           {groups.map(([group, entries]) => <ControlGroup key={group} title={group}>
             {entries.filter(([key]) => key !== 'seed').map(([key, definition]) => <ParameterControl key={key} parameterKey={key} definition={definition} value={state.parameters[key]} />)}
           </ControlGroup>)}
-        </div>
-        <div className="rail-footer">
-          <button onClick={() => workspaceController.newSeed()}>New seed</button>
-          <button onClick={() => workspaceController.toggleCode()}>Code</button>
         </div>
       </aside>
 

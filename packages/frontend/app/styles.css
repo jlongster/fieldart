@@ -195,9 +195,32 @@ button:disabled { color: var(--text-secondary); cursor: default; }
   box-shadow: var(--panel-shadow);
 }
 
-/* verbs, top-right */
-.verb-panel { top: 16px; right: 16px; display: flex; gap: 2px; padding: 4px; }
-.verb-panel button { min-height: 30px; padding: 6px 12px; }
+/* Loose corner actions: muted secondary verbs top-left, no panel chrome. */
+.corner-actions {
+  position: absolute;
+  z-index: 10;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.corner-actions button {
+  min-height: 30px;
+  padding: 6px 10px;
+  color: var(--text-secondary);
+}
+.corner-actions button:hover:not(:disabled) { color: var(--text-primary); }
+
+/* Export: the dark button pinned top-right, no container. */
+.export-button {
+  position: absolute;
+  z-index: 10;
+  top: 16px;
+  right: 16px;
+  min-height: 30px;
+  padding: 6px 12px;
+}
 
 /* whisper, bottom-right */
 .whisper {
@@ -251,15 +274,13 @@ button:disabled { color: var(--text-secondary); cursor: default; }
   --slider-track: rgba(0, 0, 0, 0.09);
 }
 .rail-head b { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); }
-.rail-head button,
-.rail-footer button {
+.rail-head button {
   min-height: 22px;
   padding: 2px 7px;
   color: var(--text-secondary);
   font-size: 10.5px;
 }
-.rail-head button:hover:not(:disabled),
-.rail-footer button:hover:not(:disabled) { color: var(--text-primary); }
+.rail-head button:hover:not(:disabled) { color: var(--text-primary); }
 .rail-cells { overflow-y: auto; padding-bottom: 4px; }
 .rail-group-label {
   padding: 11px 14px 2px;
@@ -407,14 +428,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 }
 .color-space-control { position: relative; }
 
-/* Mirrors .rail-head vertically: 8px against the divider, 10px at the panel edge. */
-.rail-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 14px 10px;
-  border-top: 1px solid var(--border-subtle);
-}
 
 
 /* ————————————————————————————————————————————
