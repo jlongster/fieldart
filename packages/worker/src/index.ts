@@ -39,6 +39,7 @@ export default {
         messages: body.messages,
         tools: body.tools,
         max_tokens: typeof body.max_tokens === "number" ? body.max_tokens : 4096,
+        ...(env.AI_REASONING_EFFORT ? { reasoning_effort: env.AI_REASONING_EFFORT } : {}),
       })
       return Response.json(result)
     }

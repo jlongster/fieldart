@@ -58,8 +58,9 @@ export function FieldnoteApp() {
 function ConversationPanel({ events, status, resetting, promptText, promptPending, promptReady }: { events: ConversationEvent[]; status: string; resetting: boolean; promptText: string; promptPending: boolean; promptReady: boolean }) {
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
+  let usage = import.meta.env.DEV ? sessionUsage(events) : undefined
   return <section aria-label="Conversation" className="panel thread">
-    <header><strong>Conversation</strong><div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div></header>
+    <header><strong>Conversation</strong>{usage && usage.totalTokens > 0 && <span className="conversation-usage" title={`${usage.promptTokens.toLocaleString()} in (${usage.cachedTokens.toLocaleString()} cached) · ${usage.completionTokens.toLocaleString()} out`}>{formatTokens(usage.totalTokens)} · ~${usage.cost.toFixed(4)}</span>}<div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div></header>
     <div className="conversation-list" ref={workspaceController.setConversationList}>
       <div className="conversation-content" ref={workspaceController.setConversationContent}>
         {status && <p className="conversation-status">{status}</p>}
@@ -356,6 +357,25 @@ function ColorPopover({ label, swatch, className = '', children }: React.PropsWi
     }}><span className="color-swatch" style={{ background: swatch }} /></button>
     <div ref={setPanel} popover="auto" className={`color-picker-popover ${className}`}>{children}</div>
   </div>
+}
+
+/** Sums conversation.usage events; totals survive reloads via event replay. Dev-only display. */
+function sessionUsage(events: ConversationEvent[]) {
+  let totals = { promptTokens: 0, completionTokens: 0, cachedTokens: 0, totalTokens: 0, cost: 0 }
+  for (let event of events) {
+    if (event.type !== 'conversation.usage') continue
+    let p = event.properties
+    totals.promptTokens += typeof p.promptTokens === 'number' ? p.promptTokens : 0
+    totals.completionTokens += typeof p.completionTokens === 'number' ? p.completionTokens : 0
+    totals.cachedTokens += typeof p.cachedTokens === 'number' ? p.cachedTokens : 0
+    totals.cost += typeof p.cost === 'number' ? p.cost : 0
+  }
+  totals.totalTokens = totals.promptTokens + totals.completionTokens
+  return totals
+}
+
+function formatTokens(count: number) {
+  return count >= 1000 ? `${(count / 1000).toFixed(1)}k tok` : `${count} tok`
 }
 
 function parameterGroups(definitions: Record<string, StudyParameterDefinition>): Array<[string, Array<[string, StudyParameterDefinition]>]> {

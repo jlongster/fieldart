@@ -128,7 +128,19 @@ export class ArtworkSession {
       this.admitPrompt(messages, sessionID, text, body ?? {}, emit, persist)
       await runAgent(
         {
-          callModel: (history, onDelta) => this.callModel(history, onDelta, live, controller.signal),
+          callModel: async (history, onDelta) => {
+            let result = await this.callModel(history, onDelta, live, controller.signal)
+            if (result.usage) {
+              emit("conversation.usage", {
+                sessionID,
+                promptTokens: result.usage.promptTokens,
+                completionTokens: result.usage.completionTokens,
+                cachedTokens: result.usage.cachedTokens,
+                cost: estimateCost(this.env.AI_MODEL, result.usage),
+              })
+            }
+            return result
+          },
           executeTool: (toolRequest) => this.requestBrowser(toolRequest, live),
           emit,
           persist,
@@ -208,6 +220,8 @@ export class ArtworkSession {
             tools: artworkTools,
             max_tokens: 16384,
             stream: true,
+            stream_options: { include_usage: true },
+            ...(this.env.AI_REASONING_EFFORT ? { reasoning_effort: this.env.AI_REASONING_EFFORT } : {}),
           },
           options,
         )
@@ -276,6 +290,22 @@ export class ArtworkSession {
   private persistMessage(message: Message) {
     this.state.storage.sql.exec("INSERT INTO history (message) VALUES (?)", JSON.stringify(message))
   }
+}
+
+/** USD per million tokens: [input, output, cached input]. */
+const modelPrices: Record<string, [number, number, number]> = {
+  "@cf/moonshotai/kimi-k2.6": [0.95, 4.0, 0.16],
+  "@cf/zai-org/glm-5.3-flash": [0.15, 0.5, 0.03],
+  "@cf/openai/gpt-oss-120b": [0.35, 0.75, 0.35],
+}
+
+/** Estimated cost in USD for one model call; 0 when the model is unpriced. */
+export function estimateCost(model: string, usage: { promptTokens: number; completionTokens: number; cachedTokens: number }): number {
+  let prices = modelPrices[model]
+  if (!prices) return 0
+  let [input, output, cached] = prices
+  let freshPrompt = Math.max(0, usage.promptTokens - usage.cachedTokens)
+  return (freshPrompt * input + usage.cachedTokens * cached + usage.completionTokens * output) / 1_000_000
 }
 
 function anchorText(preamble: string, source: string, parameters: Record<string, unknown> | undefined): string {

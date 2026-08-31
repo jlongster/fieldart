@@ -4,11 +4,18 @@ export interface ToolCall {
   arguments: unknown
 }
 
+export interface ModelUsage {
+  promptTokens: number
+  completionTokens: number
+  cachedTokens: number
+}
+
 export interface ModelResult {
   text: string
   /** Model thinking, when the model exposes it. Display-only; never replayed. */
   reasoning: string
   toolCalls: ToolCall[]
+  usage?: ModelUsage
 }
 
 export type ModelDelta = (delta: string, channel: "text" | "reasoning") => void
@@ -26,12 +33,24 @@ export function parseModelResult(result: unknown): ModelResult {
       text: typeof message.content === "string" ? message.content : "",
       reasoning: reasoningText(message),
       toolCalls: normalizeToolCalls(message.tool_calls),
+      usage: parseUsage(result.usage),
     }
   }
   return {
     text: typeof result.response === "string" ? result.response : "",
     reasoning: "",
     toolCalls: normalizeToolCalls(result.tool_calls),
+    usage: parseUsage(result.usage),
+  }
+}
+
+function parseUsage(value: unknown): ModelUsage | undefined {
+  if (!isRecord(value)) return undefined
+  let details = isRecord(value.prompt_tokens_details) ? value.prompt_tokens_details : {}
+  return {
+    promptTokens: typeof value.prompt_tokens === "number" ? value.prompt_tokens : 0,
+    completionTokens: typeof value.completion_tokens === "number" ? value.completion_tokens : 0,
+    cachedTokens: typeof details.cached_tokens === "number" ? details.cached_tokens : 0,
   }
 }
 
@@ -55,6 +74,7 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
   let buffered = ""
   let text = ""
   let reasoning = ""
+  let usage: ModelUsage | undefined
   let partials = new Map<number, { id?: string; name?: string; arguments: string }>()
   let nextIndex = 0
 
@@ -67,6 +87,7 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
       return
     }
     if (!isRecord(chunk)) return
+    if (chunk.usage) usage = parseUsage(chunk.usage) ?? usage
     if (typeof chunk.response === "string" && chunk.response.length > 0) {
       text += chunk.response
       onDelta(chunk.response, "text")
@@ -135,7 +156,7 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
       arguments: partial.arguments,
     })
   }
-  return { text, reasoning, toolCalls }
+  return { text, reasoning, toolCalls, usage }
 }
 
 /** Accept tool calls in either the OpenAI shape or the legacy Workers AI shape. */

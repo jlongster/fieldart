@@ -657,6 +657,14 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 
 /* composer */
 .conversation-prompt { padding: 8px; border-top: 1px solid var(--border-subtle); }
+.conversation-usage {
+  margin-left: 8px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
 .conversation-prompt .artwork-prompt { margin: 0; }
 .artwork-prompt {
   position: relative;
