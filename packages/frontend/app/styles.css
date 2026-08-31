@@ -412,7 +412,8 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
    ———————————————————————————————————————————— */
 .thread {
   left: 16px;
-  top: 16px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 344px;
   max-height: min(52vh, 560px);
   display: grid;
