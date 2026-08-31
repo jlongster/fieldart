@@ -33,6 +33,7 @@ export function FieldnoteApp() {
 
       <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
+          <b>Parameters</b>
           <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
         </div>
         <div className="rail-cells">

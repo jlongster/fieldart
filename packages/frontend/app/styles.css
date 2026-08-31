@@ -237,7 +237,7 @@ button:disabled { color: var(--text-secondary); cursor: default; }
 .rail-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   padding: 10px 8px 8px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
