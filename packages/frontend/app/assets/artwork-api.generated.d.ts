@@ -295,21 +295,36 @@ export interface LineModifier {
 }
 /** Straight line between two points. Does not accept another ParametricLine or an options object. */
 export declare const line: (from?: Vec2Signal, to?: Vec2Signal) => ParametricLine;
+/** Circular arc around the origin. `turns` above 1 wraps multiple times; below 1 draws a partial arc. */
 export declare const circle: (radius?: NumberSignal, turns?: NumberSignal, phase?: NumberSignal) => ParametricLine;
+/** Spiral around the origin: a circle whose radius follows a signal, growing linearly from the center by default. */
 export declare const spiral: (radius?: NumberSignal, turns?: NumberSignal, phase?: NumberSignal) => ParametricLine;
+/** Horizontal triangle wave from x -0.5 to 0.5: sharp-cornered peaks, useful for hatching and stitched textures. */
 export declare const zigzag: (amplitude?: NumberSignal, frequency?: NumberSignal) => ParametricLine;
 /** Arguments are positional: wave(amplitude, frequency, phase). */
 export declare const wave: (amplitude?: NumberSignal, frequency?: NumberSignal, phase?: NumberSignal) => ParametricLine;
+/** Axis-aligned rectangle outline centered on the origin, traced clockwise from the top-left corner. */
 export declare const box: (width?: NumberSignal, height?: NumberSignal) => ParametricLine;
+/** Square outline centered on the origin: box() with equal sides. */
 export declare const square: (size?: NumberSignal) => ParametricLine;
+/** Give a line an intrinsic width so brushes paint it as a band instead of a hairline; width may vary along the line. */
 export declare const ribbon: (source: ParametricLine, options?: {
 	width?: NumberSignal;
 }) => ParametricLine;
+/**
+ * Lissajous figure: closed looping curves from two sine frequencies (a, b).
+ * Small integer ratios give elegant knots; delta shifts the crossing pattern.
+ */
 export declare const lissajous: (a?: NumberSignal, b?: NumberSignal, delta?: NumberSignal, radius?: NumberSignal) => ParametricLine;
+/**
+ * Weighted point-wise sum of up to five lines, e.g. a wave added onto a circle.
+ * Pass [line, weight] tuples to control each contribution; weights may be signals.
+ */
 export declare function combineLines(...inputs: Array<ParametricLine | [
 	ParametricLine,
 	NumberSignal
 ]>): ParametricLine;
+/** Wrap a line as a stackLines() modifier with optional weight and size signals. */
 export declare const modifier: (line: ParametricLine, options?: {
 	weight?: NumberSignal;
 	size?: NumberSignal;
@@ -325,7 +340,9 @@ export interface LineBounds {
 	width: number;
 	height: number;
 }
+/** Sampled axis-aligned bounding box of a line; useful for framing or fitting. */
 export declare function boundsOfLine(source: ParametricLine, samples?: number): LineBounds;
+/** Uniformly rescale and translate a line so its bounding box exactly fills the target bounds. */
 export declare function fitLineToBounds(source: ParametricLine, target: LineBounds): ParametricLine;
 /** Rotation is in radians. Scale is uniform. */
 export declare function transformLine(source: ParametricLine, options?: {
@@ -333,12 +350,23 @@ export declare function transformLine(source: ParametricLine, options?: {
 	translate?: Vec2Signal;
 	scale?: NumberSignal;
 }): ParametricLine;
+/**
+ * Repeat one shape into `count` independently transformed copies: grids, rings,
+ * scattered stamps. Each copy gets per-instance attributes and a translate /
+ * scale / rotate transform driven by its index and normalized t.
+ */
 export declare function repeatInstances<Attributes extends Record<string, unknown> = Record<string, unknown>>(shape: ParametricLine, options: {
 	count: number;
 	attributes?: (instance: Omit<ConstructionInstance<Attributes>, "attributes">) => Attributes;
 	transform?: (instance: ConstructionInstance<Attributes>) => InstanceTransform;
 }): ParametricLine[];
+/** Evaluate a line into explicit points with arc-length progress, for when you need the raw coordinates. */
 export declare function sampleLine(source: ParametricLine, count?: number): SampledLine;
+/**
+ * Stamp copies of a shape at evenly spaced points along a guide line, rotated
+ * to follow the guide's direction unless `align` is false. Scale and rotate
+ * signals vary per copy, e.g. scales shrinking along a spiral.
+ */
 export declare function repeatAlong(shape: ParametricLine, guide: ParametricLine, options: {
 	count: NumberSignal;
 	scale?: NumberSignal;

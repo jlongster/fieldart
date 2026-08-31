@@ -42,6 +42,7 @@ export const line = (from: Vec2Signal = { x: -0.5, y: 0 }, to: Vec2Signal = { x:
   },
 })
 
+/** Circular arc around the origin. `turns` above 1 wraps multiple times; below 1 draws a partial arc. */
 export const circle = (radius: NumberSignal = 0.5, turns: NumberSignal = 1, phase: NumberSignal = 0): ParametricLine => ({
   point(context) {
     let angle = context.t * Math.PI * 2 * at(turns, context) + at(phase, context)
@@ -50,6 +51,7 @@ export const circle = (radius: NumberSignal = 0.5, turns: NumberSignal = 1, phas
   },
 })
 
+/** Spiral around the origin: a circle whose radius follows a signal, growing linearly from the center by default. */
 export const spiral = (radius: NumberSignal = (p) => p.t * 0.5, turns: NumberSignal = 3, phase: NumberSignal = 0): ParametricLine => ({
   point(context) {
     let angle = context.t * Math.PI * 2 * at(turns, context) + at(phase, context)
@@ -58,6 +60,7 @@ export const spiral = (radius: NumberSignal = (p) => p.t * 0.5, turns: NumberSig
   },
 })
 
+/** Horizontal triangle wave from x -0.5 to 0.5: sharp-cornered peaks, useful for hatching and stitched textures. */
 export const zigzag = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 8): ParametricLine => ({
   point(context) {
     let cycles = context.t * at(frequency, context)
@@ -76,6 +79,7 @@ export const wave = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 4
   },
 })
 
+/** Axis-aligned rectangle outline centered on the origin, traced clockwise from the top-left corner. */
 export const box = (width: NumberSignal = 1, height: NumberSignal = 1): ParametricLine => ({
   point(context) {
     let w = at(width, context)
@@ -90,14 +94,20 @@ export const box = (width: NumberSignal = 1, height: NumberSignal = 1): Parametr
   },
 })
 
+/** Square outline centered on the origin: box() with equal sides. */
 export const square = (size: NumberSignal = 1): ParametricLine => box(size, size)
 
+/** Give a line an intrinsic width so brushes paint it as a band instead of a hairline; width may vary along the line. */
 export const ribbon = (source: ParametricLine, options: { width?: NumberSignal } = {}): ParametricLine => ({
   point: (context) => source.point(context),
   ribbonWidth: options.width ?? 0.1,
   instance: source.instance,
 })
 
+/**
+ * Lissajous figure: closed looping curves from two sine frequencies (a, b).
+ * Small integer ratios give elegant knots; delta shifts the crossing pattern.
+ */
 export const lissajous = (a: NumberSignal = 3, b: NumberSignal = 2, delta: NumberSignal = Math.PI / 2, radius: NumberSignal = 0.5): ParametricLine => ({
   point(context) {
     let angle = context.t * Math.PI * 2
@@ -106,6 +116,10 @@ export const lissajous = (a: NumberSignal = 3, b: NumberSignal = 2, delta: Numbe
   },
 })
 
+/**
+ * Weighted point-wise sum of up to five lines, e.g. a wave added onto a circle.
+ * Pass [line, weight] tuples to control each contribution; weights may be signals.
+ */
 export function combineLines(...inputs: Array<ParametricLine | [ParametricLine, NumberSignal]>): ParametricLine {
   if (inputs.length === 0 || inputs.length > 5) throw new RangeError('Combine between 1 and 5 lines')
   let entries = inputs.map((input) => Array.isArray(input) ? input : [input, 1] as [ParametricLine, NumberSignal])
@@ -120,6 +134,7 @@ export function combineLines(...inputs: Array<ParametricLine | [ParametricLine, 
   }
 }
 
+/** Wrap a line as a stackLines() modifier with optional weight and size signals. */
 export const modifier = (
   line: ParametricLine,
   options: { weight?: NumberSignal; size?: NumberSignal } = {},
@@ -164,6 +179,7 @@ export interface LineBounds {
   height: number
 }
 
+/** Sampled axis-aligned bounding box of a line; useful for framing or fitting. */
 export function boundsOfLine(source: ParametricLine, samples = 2048): LineBounds {
   let points = Array.from({ length: samples }, (_, index) =>
     source.point(progress(index / (samples - 1), { index, count: samples })),
@@ -177,6 +193,7 @@ export function boundsOfLine(source: ParametricLine, samples = 2048): LineBounds
   return { x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY }
 }
 
+/** Uniformly rescale and translate a line so its bounding box exactly fills the target bounds. */
 export function fitLineToBounds(source: ParametricLine, target: LineBounds): ParametricLine {
   let sourceBounds = boundsOfLine(source)
   return {
@@ -215,6 +232,11 @@ export function transformLine(source: ParametricLine, options: { rotate?: Number
   return output
 }
 
+/**
+ * Repeat one shape into `count` independently transformed copies: grids, rings,
+ * scattered stamps. Each copy gets per-instance attributes and a translate /
+ * scale / rotate transform driven by its index and normalized t.
+ */
 export function repeatInstances<Attributes extends Record<string, unknown> = Record<string, unknown>>(
   shape: ParametricLine,
   options: {
@@ -254,6 +276,7 @@ export function repeatInstances<Attributes extends Record<string, unknown> = Rec
   })
 }
 
+/** Evaluate a line into explicit points with arc-length progress, for when you need the raw coordinates. */
 export function sampleLine(source: ParametricLine, count = 512): SampledLine {
   if (count < 2) throw new RangeError('A line requires at least two samples')
   let raw = Array.from({ length: count }, (_, index) => source.point(progress(index / (count - 1), { index, count })))
@@ -269,6 +292,11 @@ export function sampleLine(source: ParametricLine, count = 512): SampledLine {
   }
 }
 
+/**
+ * Stamp copies of a shape at evenly spaced points along a guide line, rotated
+ * to follow the guide's direction unless `align` is false. Scale and rotate
+ * signals vary per copy, e.g. scales shrinking along a spiral.
+ */
 export function repeatAlong(shape: ParametricLine, guide: ParametricLine, options: { count: NumberSignal; scale?: NumberSignal; rotate?: NumberSignal; align?: boolean } ): ParametricLine[] {
   let count = Math.max(0, Math.round(at(options.count, progress())))
   return Array.from({ length: count }, (_, index) => {

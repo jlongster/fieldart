@@ -6,7 +6,6 @@ export const sourceRules = `SOURCE RULES
 - Statically import only from '@fieldnote/art'. Never use dynamic import, browser APIs, network APIs, packages, or external assets.
 - Work at the highest API level that expresses the intent, and drop down only when needed: presets and the art() builder first, the functional core (collections, fields, layers) for structure the builder cannot express, raw marks only as a last resort.
 - For brush work prefer stroke() and the .stroke() builder step (variable width via signals, taper(), grain, wetness) over dot brushes; use blend: 'multiply' when overlapping marks should darken like ink.
-- For organic composition use noise()/fbm() fields, curl() + streamlines() for flow, poissonDisc() for even organic placement, and blob()/polygon() for filled shapes.
 - Choose colors with ramp() or weightedPalette() in OKLCH rather than many hard-coded hex values.
 - Compose with strong value contrast: a light paper (OKLCH lightness around 0.93-0.97) with clearly darker or saturated marks, unless the user asks for a dark piece. Avoid mid-gray-on-gray. Use post effects sparingly (grain <= 0.06, vignette <= 0.25) or not at all.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
@@ -26,6 +25,7 @@ export const systemPrompt = `You edit the current FieldArt artwork to satisfy th
 
 WORKFLOW
 - Do not ask follow-up questions. Make the best reasonable interpretation of the request. Do not overthink it.
+- When no style is specified, deliberately choose a visual direction and state it in one sentence. If the user asks, give them lists of different visual directions you could take.
 - The artwork is the file artwork.js. Its current contents are always provided in the conversation: at the start, whenever the user edits it manually, and in any failed tool result. There is no read tool. Track the file through your own successful edits.
 - Prefer set_parameters when an existing parameter covers the request (colors, counts, sizes). It changes the current values without editing code.
 - Use edit for focused exact code replacements and write only when a complete rewrite is necessary. Edit code when the request needs structural changes or new parameters; change parameter default values only when asked to change the artwork's baseline.
