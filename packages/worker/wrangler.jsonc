@@ -20,10 +20,9 @@
     // Workers AI model used for the artwork agent. Must support tool calling
     // through the Responses API request format.
     "AI_MODEL": "@cf/zai-org/glm-5.3-flash",
-    "AI_REASONING_EFFORT": "low"
-    // Optional: route Workers AI calls through an AI Gateway by setting AI_GATEWAY
-    // to the gateway id, either here or in the Cloudflare dashboard.
-    // "AI_GATEWAY": "fieldart"
+    "AI_REASONING_EFFORT": "low",
+    // Routes model calls through AI Gateway for logging, analytics, and caps.
+    "AI_GATEWAY": "fieldart"
   },
   "observability": {
     "enabled": true

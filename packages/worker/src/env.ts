@@ -10,6 +10,8 @@ export interface Env {
   AI_GATEWAY?: string
   /** Optional reasoning effort for models with graduated thinking (glm: low/high/max). */
   AI_REASONING_EFFORT?: string
+  /** Gateway auth token for direct HTTP calls to gateway provider endpoints (BYOK). Secret; set via .dev.vars or wrangler secret. */
+  AI_GATEWAY_TOKEN?: string
   /** Set to "true" in .dev.vars to expose /api/eval/model for the eval harness. */
   EVAL?: string
 }
