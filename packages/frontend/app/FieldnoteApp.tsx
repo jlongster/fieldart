@@ -26,7 +26,6 @@ export function FieldnoteApp() {
       </section>
 
       <nav aria-label="Study actions" className="panel verb-panel">
-        <button onClick={() => workspaceController.toggleCode()}>Code</button>
         <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
 
@@ -42,6 +41,7 @@ export function FieldnoteApp() {
         </div>
         <div className="rail-footer">
           <button onClick={() => workspaceController.newSeed()}>New seed</button>
+          <button onClick={() => workspaceController.toggleCode()}>Code</button>
         </div>
       </aside>
 

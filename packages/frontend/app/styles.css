@@ -409,6 +409,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 
 /* Mirrors .rail-head vertically: 8px against the divider, 10px at the panel edge. */
 .rail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   padding: 8px 14px 10px;
   border-top: 1px solid var(--border-subtle);
 }
