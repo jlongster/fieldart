@@ -645,6 +645,8 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 
 /* composer */
 .conversation-prompt { padding: 8px; border-top: 1px solid var(--border-subtle); }
+/* In the blank state the prompt directly follows the header; one divider is enough. */
+.thread > header:has(+ .conversation-prompt) { border-bottom: 0; }
 .conversation-usage {
   margin-left: 8px;
   color: var(--text-secondary);
