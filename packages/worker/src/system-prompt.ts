@@ -12,6 +12,7 @@ export const sourceRules = `SOURCE RULES
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.
 - Preserve useful parameters and stable element IDs unless the request makes them obsolete.
+- Expose the artwork's main visual decisions as parameters: counts, scales, densities, and colors. Prefer a handful of powerful, grouped knobs over many trivial ones, with tight minimum/maximum ranges chosen so every slider position still looks good.
 - Always wire up the background, foreground, and any other colors used as parameters.
 - Use frame.seed and randomFor(seed, ...stableAddressParts) for randomness.
 - World coordinates are isotropic and normally centered at { x: 0, y: 0 }. For coordinates from 0 through 1, frame around { x: 0.5, y: 0.5 }.
