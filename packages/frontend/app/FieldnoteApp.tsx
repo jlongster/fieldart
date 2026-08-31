@@ -172,7 +172,7 @@ function ArtworkPrompt({ id, text, pending, ready }: { id: string; text: string;
       rows={1}
       value={text}
       disabled={disabled}
-      placeholder="Describe how you want to change the artwork…"
+      placeholder="Denser. Bluer. Wilder. Say the word…"
       onChange={(event) => updateWorkspace({ promptText: event.currentTarget.value })}
       onKeyDown={(event) => {
         if (event.key === 'Enter' && !event.shiftKey) {
