@@ -1,6 +1,9 @@
-@layer theme, utilities;
+@layer theme;
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
+/* Utilities import unlayered on purpose: the app's global element styles
+   (like the base button rule) are unlayered and would always beat layered
+   utilities; unlayered utilities win by ordinary specificity instead. */
+@import "tailwindcss/utilities.css";
 
 @property --shimmer-angle {
   syntax: "<angle>";

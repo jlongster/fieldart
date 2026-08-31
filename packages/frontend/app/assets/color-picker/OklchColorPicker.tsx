@@ -372,7 +372,6 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
       : selectedSteps.size === 1
         ? `Colors at step ${points[0]!.step}`
         : `${points.length} colors`
-  const displayTitle = pickerTitle.charAt(0).toUpperCase() + pickerTitle.slice(1)
   const gamutShade = effectiveChartMode === 'okhsv' || effectiveChartMode === 'okhsl'
     ? undefined
     : cachedGamutShade(
@@ -614,8 +613,7 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
 
   return (
     <div className="relative w-[244px] font-mono text-[11px] text-[var(--picker-foreground)]" data-chart-mode={availableChartMode} data-effective-chart-mode={effectiveChartMode} data-shift={modifier === 'shift'} data-picker-modifiers ref={(node) => { rootRef.current = node; return mountModifiers(node) }}>
-      <div className="mb-1.5 grid h-5 grid-cols-[1fr_auto] items-center gap-2">
-        <span className="truncate text-[10px] text-[var(--picker-muted)]" data-picker-title>{displayTitle}</span>
+      <div className="mb-1.5 flex h-5 items-center justify-end">
         <PickerSelect
           container={rootRef}
           id="picker-chart-mode"
