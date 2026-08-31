@@ -171,7 +171,7 @@ function ArtworkPrompt({ id, text, pending, ready }: { id: string; text: string;
       placeholder="Describe how you want to change the artwork…"
       onChange={(event) => updateWorkspace({ promptText: event.currentTarget.value })}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' && event.shiftKey) {
+        if (event.key === 'Enter' && !event.shiftKey) {
           event.preventDefault()
           event.currentTarget.form?.requestSubmit()
         }
