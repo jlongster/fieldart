@@ -1,5 +1,22 @@
 import { describe, expect, test } from 'bun:test'
 
+import { stripTypes } from './browser-module-loader.ts'
+
+describe('stripTypes', () => {
+  test('erases the TypeScript reflexes models slip into artwork source', async () => {
+    expect(await stripTypes("let blend = 'multiply' as const")).toBe("let blend = 'multiply' ")
+    expect(await stripTypes('const marks: ReturnType<typeof Object>[] = []')).toBe('const marks = []')
+    expect(await stripTypes('let f = (a: number): number => a')).toBe('let f = (a) => a')
+  })
+
+  test('returns plain JavaScript untouched and falls back on transform errors', async () => {
+    let source = "import { scene } from '@fieldnote/art'\nexport default scene"
+    expect(await stripTypes(source)).toBe(source)
+    let broken = 'const x ='
+    expect(await stripTypes(broken)).toBe(broken)
+  })
+})
+
 import { scene } from '../generative/scene.ts'
 import type { Scene } from '../generative/types.ts'
 import { defineArtwork } from './artwork.js'

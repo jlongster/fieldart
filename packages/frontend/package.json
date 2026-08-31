@@ -30,7 +30,8 @@
     "prettier": "^3.8.3",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "streamdown": "^2.5.0"
+    "streamdown": "^2.5.0",
+    "sucrase": "^3.35.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
