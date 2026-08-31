@@ -84,42 +84,6 @@ export function mixOklch(first: ColorValue, second: ColorValue, amount: number):
   return color(oklch(lerp(a.l, b.l, t), lerp(a.c, b.c, t), a.h + delta * t, lerp(a.alpha ?? 1, b.alpha ?? 1, t)))
 }
 
-/**
- * Continuous multi-stop color ramp interpolated in OKLCH. `ramp(stops)(t)`
- * returns the color at normalized position t in [0, 1].
- */
-export function ramp(stops: ColorValue[]): (amount: number) => Rgba {
-  if (stops.length === 0) throw new Error('ramp requires at least one color stop')
-  if (stops.length === 1) {
-    let only = color(stops[0])
-    return () => only
-  }
-  return (amount) => {
-    let position = Math.min(1, Math.max(0, amount)) * (stops.length - 1)
-    let index = Math.min(stops.length - 2, Math.floor(position))
-    return mixOklch(stops[index], stops[index + 1], position - index)
-  }
-}
-
-/**
- * Weighted color chooser: `weightedPalette([[ink, 3], [accent, 1]])(random.float())`
- * picks ink three times as often as accent.
- */
-export function weightedPalette(entries: Array<[ColorValue, number]>): (amount: number) => Rgba {
-  if (entries.length === 0) throw new Error('weightedPalette requires at least one entry')
-  let total = entries.reduce((sum, [, weight]) => sum + Math.max(0, weight), 0)
-  let resolved = entries.map(([value, weight]) => ({ color: color(value), weight: Math.max(0, weight) }))
-  return (amount) => {
-    let target = Math.min(1, Math.max(0, amount)) * total
-    let accumulated = 0
-    for (let entry of resolved) {
-      accumulated += entry.weight
-      if (target <= accumulated) return entry.color
-    }
-    return resolved[resolved.length - 1].color
-  }
-}
-
 export function palette(values: ColorValue[]): Rgba[] {
   if (values.length === 0) throw new RangeError('A palette requires at least one color')
   return values.map(color)

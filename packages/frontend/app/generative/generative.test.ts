@@ -66,12 +66,6 @@ describe('fields and sampling', () => {
     let far = points.filter((point) => point.geometry.x > 0.75).length
     expect(near).toBeGreaterThan(far * 8)
   })
-
-  test('fields are callable and equivalent to .sample', () => {
-    let field = gaussianField({ center: { x: 0, y: 0 }, spread: { x: 1, y: 1 } })
-    let point = { x: 0.3, y: -0.2 }
-    expect(field(point)).toBe(field.sample(point))
-  })
 })
 
 describe('recursive subdivision', () => {

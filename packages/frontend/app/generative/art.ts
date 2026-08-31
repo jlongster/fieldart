@@ -1,11 +1,10 @@
 import type { Brush } from './brushes.ts'
-import { fill, stroke, type PolygonStyle, type StrokeStyle } from './strokes.ts'
-import type { PolygonMark } from './types.ts'
 import { repeatAlong, repeatInstances, type ConstructionInstance, type InstanceTransform, type ParametricLine } from './lines.ts'
+import { post } from './post.ts'
 import { scene } from './scene.ts'
 import type { NumberSignal } from './signals.ts'
 import { currentArtworkSeed } from './seed-context.ts'
-import type { ColorValue, Scene } from './types.ts'
+import type { ColorValue, PostEffect, Scene } from './types.ts'
 import type { Vec2 } from './types.ts'
 
 interface RepeatOptions {
@@ -25,9 +24,7 @@ interface InstanceRepeatOptions<Attributes extends Record<string, unknown>> {
 class ArtworkBuilder {
   private construction: ParametricLine[] = []
   private brushes: Brush[] = []
-  private strokeStyles: StrokeStyle[] = []
-  private fillStyles: PolygonStyle[] = []
-  private extraPolygons: PolygonMark[] = []
+  private effects: PostEffect[] = []
   private background: ColorValue = '#ffffff'
   private framing: { center?: Vec2; scale?: number | Vec2 } = {}
 
@@ -61,21 +58,8 @@ class ArtworkBuilder {
     return this
   }
 
-  /** Paint every constructed line as a GPU brush stroke. */
-  stroke(...styles: StrokeStyle[]): this {
-    this.strokeStyles.push(...(styles.length > 0 ? styles : [{}]))
-    return this
-  }
-
-  /** Add filled polygon marks (see polygon() and fill()). */
-  polygons(...marks: PolygonMark[]): this {
-    this.extraPolygons.push(...marks)
-    return this
-  }
-
-  /** Fill every constructed closed shape as a crisp flat polygon. */
-  fill(...styles: PolygonStyle[]): this {
-    this.fillStyles.push(...(styles.length > 0 ? styles : [{}]))
+  post(...effects: PostEffect[]): this {
+    this.effects.push(...effects)
     return this
   }
 
@@ -89,18 +73,6 @@ class ArtworkBuilder {
         }),
       ),
     )
-    output.strokes = this.construction.flatMap((line, lineIndex) =>
-      this.strokeStyles.map((style, styleIndex) =>
-        stroke(line, style, {
-          samples: options.samples,
-          seed: `${options.seed ?? currentArtworkSeed()}:stroke:${lineIndex}:${styleIndex}`,
-        }),
-      ),
-    )
-    output.polygons = [
-      ...this.construction.flatMap((line) => this.fillStyles.map((style) => fill(line, style, { samples: options.samples }))),
-      ...this.extraPolygons,
-    ]
     let scale = typeof this.framing.scale === 'number'
       ? { x: this.framing.scale, y: this.framing.scale }
       : this.framing.scale ?? { x: 1, y: 1 }
@@ -108,7 +80,7 @@ class ArtworkBuilder {
       center: this.framing.center ?? { x: 0, y: 0 },
       scale,
     }
-    return output
+    return post(output, ...this.effects)
   }
 }
 

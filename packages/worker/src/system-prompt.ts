@@ -4,8 +4,6 @@ import artworkApiDefinition from "./artwork-api.generated"
 export const sourceRules = `SOURCE RULES
 - artwork.js is plain JavaScript executed directly as an ES module. Never write TypeScript syntax — no type annotations, interfaces, generics, or as-casts. The TypeScript definition below only documents the API.
 - Statically import only from '@fieldnote/art'. Never use dynamic import, browser APIs, network APIs, packages, or external assets.
-- Artworks are built from geometric shapes repeated by rules: construct shapes, repeat them (grid, scatter, partition, along guides), then render them with fill, stroke, or brushes. Per-cell and per-instance variation is where the artwork's character lives.
-- Choose colors with ramp() or weightedPalette() in OKLCH rather than many hard-coded hex values.
 - Compose with strong value contrast: a light paper (OKLCH lightness around 0.93-0.97) with clearly darker or saturated marks, unless the user asks for a dark piece. Avoid mid-gray-on-gray.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.

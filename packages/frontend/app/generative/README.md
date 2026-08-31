@@ -45,14 +45,9 @@ return composeScene(scene({ background: '#f3edda' }), [
 - `scene` — point, rectangle, and path appearance mappings plus scene composition
 - `signals` — dynamic values evaluated from normalized progress, arc length, index, and count
 - `lines` — line, circle, spiral, box, square, wave, zigzag, Lissajous, weighted composition, transforms, and repetition
-- `noise` — seeded gradient noise, fbm, vector noise, Poisson-disc sampling
-- `flow` — streamline tracing through vector fields, polyline parametric lines
-- `brushes` — dynamic round, spray, bristle, stipple-fill, and combined brushes (dot-stamping)
-- `strokes` — GPU brush strokes with width/color signals, taper, edge grain, edge darkening; filled polygons, regular polygons, blobs
+- `brushes` — dynamic round, spray, bristle, stipple-fill, and combined brushes
 - `post` — dither, chromatic aberration, grain, vignette, and contrast effects
-- `art` — terse construction → brush/stroke → post artwork builder
-
-Marks support `blend: 'multiply'` so overlapping ink darkens like real media.
+- `art` — terse construction → brush → post artwork builder
 
 ## Parametric Artwork
 

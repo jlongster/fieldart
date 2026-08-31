@@ -2,7 +2,7 @@ import { color, withAlpha } from './color.ts'
 import { appendIntegerToHash, hashSeed, randomFloatFromState, randomFor } from './random.ts'
 import { at, progress, type ColorSignal, type NumberSignal } from './signals.ts'
 import { sampleLine, type ParametricLine } from './lines.ts'
-import type { BlendMode, ColorValue, PointMark, Vec2 } from './types.ts'
+import type { ColorValue, PointMark, Vec2 } from './types.ts'
 
 export interface Brush {
   paint(line: ParametricLine, options?: { samples?: number; seed?: string }): PointMark[]
@@ -15,8 +15,6 @@ interface BrushOptions {
   spacing?: NumberSignal
   jitter?: NumberSignal
   softness?: NumberSignal
-  /** `multiply` multiplies color components where marks overlap. */
-  blend?: BlendMode
 }
 
 export interface StippleContext {
@@ -38,7 +36,6 @@ export function roundBrush(options: BrushOptions = {}): Brush {
         let random = randomFor(seed, 'stamp', marks.length)
         let jitter = at(options.jitter ?? 0, context)
         marks.push({
-          blend: options.blend,
           position: {
             x: sampled.points[index].x + random.range(-jitter, jitter),
             y: sampled.points[index].y + random.range(-jitter, jitter),
@@ -69,7 +66,6 @@ export function sprayBrush(options: BrushOptions & { spread?: NumberSignal; dens
           let random = randomFor(seed, index, particle)
           let offset = gaussianRandom(random.float(), random.float()) * at(options.spread ?? 0.01, context)
           marks.push({
-          blend: options.blend,
             position: {
               x: sampled.points[index].x + normal.x * offset + random.range(-1, 1) * at(options.jitter ?? 0.001, context),
               y: sampled.points[index].y + normal.y * offset + random.range(-1, 1) * at(options.jitter ?? 0.001, context),
@@ -101,7 +97,6 @@ export function bristleBrush(options: BrushOptions & { width?: NumberSignal; bri
           let normalized = count === 1 ? 0 : bristle / (count - 1) - 0.5
           let offset = normalized * at(options.width ?? 0.015, context) + random.range(-0.001, 0.001)
           marks.push({
-          blend: options.blend,
             position: { x: sampled.points[index].x + normal.x * offset, y: sampled.points[index].y + normal.y * offset },
             radius: at(options.size ?? 0.0008, context) * random.range(0.8, 1.2),
             softness: Math.max(0, at(options.softness ?? 1, context)),
@@ -125,8 +120,6 @@ export function stippleBrush(options: {
   softness?: number | ((context: StippleContext) => number)
   density?: number | ((context: StippleContext) => number)
   candidatesPerArea?: number
-  /** `multiply` multiplies color components where marks overlap. */
-  blend?: BlendMode
 } = {}): Brush {
   return {
     paint(source, paintOptions = {}) {
@@ -167,7 +160,6 @@ export function stippleBrush(options: {
         let center = source.point(path)
         let width = at(source.ribbonWidth, path)
         marks.push({
-          blend: options.blend,
           position: { x: center.x + normal.x * across * width, y: center.y + normal.y * across * width },
           radius: (constantSize ?? resolveStipple(options.size!, context)) * (0.78 + randomFloatFromState(state += 0x6d2b79f5) * 0.44),
           softness: Math.max(0, constantSoftness ?? resolveStipple(options.softness!, context)),
