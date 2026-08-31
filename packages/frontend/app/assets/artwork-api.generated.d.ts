@@ -507,8 +507,14 @@ export declare function blob(seed: string, options?: {
 }, style?: PolygonStyle): PolygonMark;
 export declare const dither: (strength?: number, scale?: number) => PostEffect;
 export declare const chromaticAberration: (amount?: number, angle?: number) => PostEffect;
+/** Film grain strength: 0 is off; keep subtle (<= 0.06). */
 export declare const grain: (amount?: number, scale?: number, seed?: number) => PostEffect;
+/** Edge darkening strength: 0 is off, 1 fully black edges. */
 export declare const vignette: (amount?: number, softness?: number) => PostEffect;
+/**
+ * Contrast MULTIPLIER around mid-gray: 1 is neutral (unlike the other
+ * effects, 0 is not!), 1.1 is a subtle boost, below 1 flattens toward gray.
+ */
 export declare const contrast: (amount?: number) => PostEffect;
 export declare function post(scene: Scene, ...effects: PostEffect[]): Scene;
 interface RepeatOptions {
