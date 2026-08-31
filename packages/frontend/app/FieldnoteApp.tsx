@@ -16,6 +16,8 @@ export function FieldnoteApp() {
   let state = useAtomValue(workspaceAtom)
   let definitions = state.definition?.parameters ?? {}
   let groups = parameterGroups(definitions)
+  // The seed is controlled by Reseed, not the rail; without other parameters there is nothing to show.
+  let hasParameters = groups.some(([, entries]) => entries.some(([key]) => key !== 'seed'))
   return (
     <main className="workspace">
       <section aria-label="Artwork preview" className="stage" ref={workspaceController.setViewport}>
@@ -32,7 +34,7 @@ export function FieldnoteApp() {
         <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
 
-      <aside aria-label="Study controls" className="panel rail">
+      {hasParameters && <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
           <b>Parameters</b>
           <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
@@ -42,7 +44,7 @@ export function FieldnoteApp() {
             {entries.filter(([key]) => key !== 'seed').map(([key, definition]) => <ParameterControl key={key} parameterKey={key} definition={definition} value={state.parameters[key]} />)}
           </ControlGroup>)}
         </div>
-      </aside>
+      </aside>}
 
       <ConversationPanel events={state.conversationEvents} status={state.conversationStatus} resetting={state.conversationResetting} promptText={state.promptText} promptPending={state.promptPending} promptReady={Boolean(state.definition)} />
 
