@@ -412,7 +412,9 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
    ———————————————————————————————————————————— */
 .thread {
   left: 16px;
-  bottom: 16px;
+  /* Top-aligned with the centered parameters rail: 50% minus half the rail's
+     max-height (min(76vh, 100vh - 140px) in .rail). */
+  top: calc(50% - min(38vh, 50vh - 70px));
   width: 344px;
   max-height: min(52vh, 560px);
   display: grid;
