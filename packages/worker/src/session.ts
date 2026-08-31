@@ -193,7 +193,10 @@ export class ArtworkSession {
   }
 
   private async callModel(messages: Message[], onDelta: (delta: string) => void, live: () => boolean, signal: AbortSignal): Promise<ModelResult> {
-    let options = this.env.AI_GATEWAY ? { gateway: { id: this.env.AI_GATEWAY } } : undefined
+    // The signal cancels the request at every stage: queued, prefilling
+    // (before the stream exists), and mid-stream.
+    let options: Record<string, unknown> = { signal }
+    if (this.env.AI_GATEWAY) options.gateway = { id: this.env.AI_GATEWAY }
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt++) {
       if (!live() || signal.aborted) return { text: "", toolCalls: [] }
@@ -211,6 +214,8 @@ export class ArtworkSession {
         if (result instanceof ReadableStream) return readModelStream(result, onDelta, signal)
         return parseModelResult(result)
       } catch (error) {
+        // A cancelled request is not a failure; exit without retrying.
+        if (signal.aborted || !live()) return { text: "", toolCalls: [] }
         lastError = error
         // Retry transient inference failures; validation errors (4xx) recur identically.
         let message = error instanceof Error ? error.message : String(error)
