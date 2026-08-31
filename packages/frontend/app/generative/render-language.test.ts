@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test'
 
 import { triangulatePolygon } from '../assets/webgl-scene.ts'
 import { ramp, weightedPalette } from './color.ts'
-import { streamlines, polylineLine } from './flow.ts'
+import { polylineLine } from './flow.ts'
 import { circle } from './lines.ts'
-import { curl, fbm, noise, noiseVector, poissonDisc } from './noise.ts'
+import { fbm, noise, poissonDisc } from './noise.ts'
 import { blob, polygon, regularPolygon, stroke, strokes, taper } from './strokes.ts'
-import { vectorField } from './fields.ts'
 
 describe('noise', () => {
   test('is deterministic, continuous, and bounded', () => {
@@ -33,13 +32,6 @@ describe('noise', () => {
       expect(Math.abs(value)).toBeLessThanOrEqual(1)
     }
     expect(values.size).toBeGreaterThan(50)
-  })
-
-  test('curl fields are divergence-free flow', () => {
-    let field = curl(noise('curl-seed'))
-    let sample = field.sample({ x: 0.2, y: 0.3 })
-    expect(Number.isFinite(sample.x)).toBe(true)
-    expect(Number.isFinite(sample.y)).toBe(true)
   })
 
   test('poisson disc respects minimum spacing and is deterministic', () => {
@@ -91,16 +83,6 @@ describe('strokes and shapes', () => {
 })
 
 describe('flow', () => {
-  test('streamlines follow the field deterministically', () => {
-    let field = vectorField(() => ({ x: 1, y: 0 }))
-    let lines = streamlines(field, { seeds: [{ x: 0, y: 0 }], bounds: { x: -0.5, y: -0.5, width: 1, height: 1 }, step: 0.01, bidirectional: false })
-    expect(lines).toHaveLength(1)
-    let start = lines[0].point({ t: 0, length: 0, totalLength: 1, index: 0, count: 1 })
-    let end = lines[0].point({ t: 1, length: 1, totalLength: 1, index: 0, count: 1 })
-    expect(end.x).toBeGreaterThan(start.x)
-    expect(Math.abs(end.y - start.y)).toBeLessThan(1e-6)
-  })
-
   test('polylineLine interpolates by arc length', () => {
     let line = polylineLine([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }])
     let context = (t: number) => ({ t, length: 0, totalLength: 2, index: 0, count: 1 })

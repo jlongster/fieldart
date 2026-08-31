@@ -10,18 +10,18 @@ describe('EvalExecutor', () => {
 
     let good = await executor.executeTool({
       type: 'edit',
-      path: 'artwork.ts',
-      oldString: "background: 'oklch(94.57% 0.0259 92.40)'",
-      newString: "background: 'oklch(100% 0 0)'",
+      path: 'artwork.js',
+      oldString: 'return scene()',
+      newString: "return scene({ background: 'oklch(100% 0 0)' })",
     })
     expect(good.ok).toBe(true)
     expect(executor.source).toContain('oklch(100% 0 0)')
 
-    let missing = await executor.executeTool({ type: 'edit', path: 'artwork.ts', oldString: 'nope', newString: 'x' })
+    let missing = await executor.executeTool({ type: 'edit', path: 'artwork.js', oldString: 'nope', newString: 'x' })
     expect(missing.ok).toBe(false)
     expect(missing.source).toBe(executor.source)
 
-    let broken = await executor.executeTool({ type: 'write', path: 'artwork.ts', content: 'export default 42' })
+    let broken = await executor.executeTool({ type: 'write', path: 'artwork.js', content: 'export default 42' })
     expect(broken.ok).toBe(false)
     expect(String(broken.error)).toContain('failed validation')
     expect(executor.source).toContain('defineArtwork')
@@ -33,5 +33,15 @@ describe('EvalExecutor', () => {
     let unknown = await executor.executeTool({ type: 'set_parameters', changes: { nope: 1 } })
     expect(unknown.ok).toBe(false)
     expect(String(unknown.error)).toContain('Unknown artwork parameter')
+  })
+})
+
+describe('eval fixtures', () => {
+  test('every case source validates under the current API', async () => {
+    let { evalCases } = await import('../src/cases.ts')
+    for (let evalCase of evalCases) {
+      let executor = new EvalExecutor(evalCase.source)
+      await executor.initialize()
+    }
   })
 })

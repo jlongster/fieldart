@@ -15,7 +15,7 @@ interface BrushOptions {
   spacing?: NumberSignal
   jitter?: NumberSignal
   softness?: NumberSignal
-  /** `multiply` darkens overlaps like layered ink. */
+  /** `multiply` multiplies color components where marks overlap. */
   blend?: BlendMode
 }
 
@@ -125,7 +125,7 @@ export function stippleBrush(options: {
   softness?: number | ((context: StippleContext) => number)
   density?: number | ((context: StippleContext) => number)
   candidatesPerArea?: number
-  /** `multiply` darkens overlaps like layered ink. */
+  /** `multiply` multiplies color components where marks overlap. */
   blend?: BlendMode
 } = {}): Brush {
   return {

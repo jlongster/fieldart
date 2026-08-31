@@ -2,7 +2,7 @@ import type { PostEffect, Scene } from './types.ts'
 
 export const dither = (strength = 1, scale = 1): PostEffect => ({ kind: 'dither', strength, scale })
 export const chromaticAberration = (amount = 0.003, angle = 0): PostEffect => ({ kind: 'chromatic-aberration', amount, angle })
-/** Film grain strength: 0 is off; keep subtle (<= 0.06). */
+/** Film grain strength: 0 is off. */
 export const grain = (amount = 0.08, scale = 1, seed = 1): PostEffect => ({ kind: 'grain', amount, scale, seed })
 /** Edge darkening strength: 0 is off, 1 fully black edges. */
 export const vignette = (amount = 0.2, softness = 0.5): PostEffect => ({ kind: 'vignette', amount, softness })

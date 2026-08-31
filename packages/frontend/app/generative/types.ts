@@ -16,7 +16,7 @@ export type Collection<Geometry, Attributes extends Record<string, unknown> = Re
 
 export type ValueSource<ElementType, Value> = Value | ((element: ElementType, index: number) => Value)
 
-/** `multiply` darkens like layered ink; `normal` is standard alpha-over. */
+/** `multiply` multiplies color components where marks overlap; `normal` is standard alpha-over. */
 export type BlendMode = 'normal' | 'multiply'
 
 export interface PointMark {
@@ -43,7 +43,7 @@ export interface PathMark {
 
 /**
  * A brush stroke: a centerline with per-point width and color, rendered on
- * the GPU with media qualities (dry-brush grain, wet-edge darkening).
+ * the GPU with optional edge grain and edge darkening.
  */
 export interface StrokeMark {
   points: Vec2[]
@@ -51,9 +51,9 @@ export interface StrokeMark {
   widths: number[]
   /** Per-point color. Same length as points. */
   colors: Rgba[]
-  /** 0..1 dry-brush breakup along the edges. */
+  /** 0..1 breakup along the edges. */
   grain?: number
-  /** 0..1 darkening toward the stroke edges, like wet media. */
+  /** 0..1 darkening toward the stroke edges. */
   wetness?: number
   seed?: number
   blend?: BlendMode

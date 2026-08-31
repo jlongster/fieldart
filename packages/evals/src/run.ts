@@ -44,7 +44,7 @@ async function runCase(evalCase: EvalCase): Promise<CaseReport> {
   let messages: Message[] = [
     {
       role: 'user',
-      content: `This conversation edits the artwork below.\n\nCurrent artwork.ts:\n\`\`\`ts\n${evalCase.source}\n\`\`\`\n\nCurrent parameter values: ${JSON.stringify(executor.parameters)}`,
+      content: `This conversation edits the artwork below.\n\nCurrent artwork.js:\n\`\`\`ts\n${evalCase.source}\n\`\`\`\n\nCurrent parameter values: ${JSON.stringify(executor.parameters)}`,
     },
     { role: 'user', content: evalCase.instruction },
   ]

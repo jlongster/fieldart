@@ -67,15 +67,15 @@ export class EvalExecutor {
       if (!result.accepted) {
         return {
           ok: false,
-          error: `artwork.ts failed validation: ${result.diagnostic?.message ?? 'unknown error'}`,
+          error: `artwork.js failed validation: ${result.diagnostic?.message ?? 'unknown error'}`,
           source: this.source,
         }
       }
       let previous = this.source
       this.source = applied.source
       return request.type === 'edit'
-        ? { ok: true, result: { message: 'Edited artwork.ts successfully', ...artworkPatch('artwork.ts', previous, this.source) } }
-        : { ok: true, result: { message: 'Wrote artwork.ts successfully' } }
+        ? { ok: true, result: { message: 'Edited artwork.js successfully', ...artworkPatch('artwork.js', previous, this.source) } }
+        : { ok: true, result: { message: 'Wrote artwork.js successfully' } }
     } catch (error) {
       return {
         ok: false,

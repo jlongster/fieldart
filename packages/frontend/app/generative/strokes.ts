@@ -9,9 +9,9 @@ export interface StrokeStyle {
   width?: NumberSignal
   color?: ColorSignal
   opacity?: NumberSignal
-  /** 0..1 dry-brush breakup along the edges. */
+  /** 0..1 breakup along the edges. */
   grain?: number
-  /** 0..1 darkening toward the edges, like wet media. */
+  /** 0..1 darkening toward the edges. */
   wetness?: number
   blend?: BlendMode
 }
@@ -43,8 +43,8 @@ export function strokes(lines: ParametricLine[], style: StrokeStyle = {}, option
 }
 
 /**
- * Wrap a width signal with smooth tapering toward both ends, like a brush
- * lifting off the paper. `amount` 0 is no taper, 1 is a full point at ends.
+ * Wrap a width signal with smooth tapering toward both ends.
+ * `amount` 0 is no taper, 1 is a full point at ends.
  */
 export function taper(width: NumberSignal, amount = 0.6): (context: Progress) => number {
   return (context) => {
@@ -58,6 +58,18 @@ export interface PolygonStyle {
   color?: ColorValue
   opacity?: number
   blend?: BlendMode
+}
+
+/** Fill a closed shape as a crisp flat polygon. */
+export function fill(line: ParametricLine, style: PolygonStyle = {}, options: { samples?: number } = {}): PolygonMark {
+  let sampled = sampleLine(line, options.samples ?? 96)
+  // The final sample closes the loop; the polygon closes itself.
+  return polygon(sampled.points.slice(0, -1), style)
+}
+
+/** Fill many closed shapes with one style. */
+export function fills(lines: ParametricLine[], style: PolygonStyle = {}, options: { samples?: number } = {}): PolygonMark[] {
+  return lines.map((line) => fill(line, style, options))
 }
 
 /** A filled simple polygon from explicit points. */
@@ -82,7 +94,7 @@ export function regularPolygon(sides: number, radius: number, style: PolygonStyl
 }
 
 /**
- * An organic closed blob: a circle whose radius wobbles deterministically.
+ * A closed polygon: a circle whose radius wobbles deterministically.
  * `wobble` 0 is a circle; 0.5 is strongly irregular.
  */
 export function blob(

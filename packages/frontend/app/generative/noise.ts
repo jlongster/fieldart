@@ -64,20 +64,8 @@ export function noiseVector(seed: string, options: NoiseOptions = {}): VectorFie
 }
 
 /**
- * Divergence-free flow from a scalar field (rotated gradient). Streamlines of
- * a curl field neither converge nor collide, which reads as natural flow.
- */
-export function curl(field: ScalarField, epsilon = 0.001): VectorField {
-  return vectorField((point) => {
-    let dx = (field.sample({ x: point.x + epsilon, y: point.y }) - field.sample({ x: point.x - epsilon, y: point.y })) / (2 * epsilon)
-    let dy = (field.sample({ x: point.x, y: point.y + epsilon }) - field.sample({ x: point.x, y: point.y - epsilon })) / (2 * epsilon)
-    return { x: dy, y: -dx }
-  })
-}
-
-/**
  * Deterministic blue-noise point set (Bridson Poisson-disc): no two points
- * closer than radius, organically even coverage.
+ * closer than radius.
  */
 export function poissonDisc(seed: string, bounds: Rect, radius: number, tries = 24): Vec2[] {
   let cell = radius / Math.SQRT2

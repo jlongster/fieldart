@@ -1,4 +1,4 @@
-import { blankStudySource, builtinStudySources } from '../../frontend/app/assets/builtin-study-sources.ts'
+import { blankStudySource } from '../../frontend/app/assets/builtin-study-sources.ts'
 
 export interface EvalCase {
   name: string
@@ -8,7 +8,37 @@ export interface EvalCase {
   assert(outcome: { source: string; parameters: Record<string, string | number | boolean> }): string[]
 }
 
-const gaussian = builtinStudySources.find((study) => study.id === 'gaussian-density')?.source ?? blankStudySource
+// A stable working artwork the parameter- and edit-fixtures operate on.
+const gaussian = `import { art, defineArtwork, line, randomFor, ribbon, stippleBrush } from '@fieldnote/art'
+export default defineArtwork({
+  id: 'gaussian-density',
+  parameters: {
+    seed: { type: 'string', label: 'Seed', description: 'Stable text seed.', group: 'Structure', default: 'fieldnote-001' },
+    barCount: { type: 'integer', label: 'Bars', description: 'Number of horizontal bars.', group: 'Structure', minimum: 4, maximum: 28, default: 15, step: 1, sweep: true },
+    barHeight: { type: 'number', label: 'Bar height', description: 'Normalized bar height.', group: 'Structure', minimum: 0.018, maximum: 0.052, default: 0.034, step: 0.001, sweep: true },
+    particleSize: { type: 'number', label: 'Dot size', description: 'Dot radius multiplier.', group: 'Field & marks', minimum: 0.65, maximum: 1.8, default: 1, step: 0.01, sweep: true },
+    foreground: { type: 'color', label: 'Ink', description: 'Stipple color.', group: 'Paper & ink', default: 'oklch(20.31% 0.0077 107.07)' },
+    background: { type: 'color', label: 'Paper', description: 'Paper color.', group: 'Paper & ink', default: 'oklch(94.57% 0.0259 92.40)' },
+  },
+  create({ parameters, seed }) {
+    let bars = []
+    for (let index = 0; index < parameters.barCount; index++) {
+      let y = -0.42 + (0.84 * index) / Math.max(1, parameters.barCount - 1)
+      let width = 0.5 + randomFor(seed, 'bar', index).float() * 0.3
+      bars.push(ribbon(line({ x: -width / 2, y }, { x: width / 2, y }), { width: parameters.barHeight }))
+    }
+    return art()
+      .paper(parameters.background)
+      .construct(...bars)
+      .brush(stippleBrush({
+        size: () => 0.0016 * parameters.particleSize,
+        color: parameters.foreground,
+        density: (context) => 9 * (1 - context.path.t),
+        opacity: 0.9,
+      }))
+      .build({ seed })
+  },
+})`
 
 export const evalCases: EvalCase[] = [
   {

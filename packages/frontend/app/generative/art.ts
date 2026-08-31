@@ -1,12 +1,11 @@
 import type { Brush } from './brushes.ts'
-import { stroke, type StrokeStyle } from './strokes.ts'
+import { fill, stroke, type PolygonStyle, type StrokeStyle } from './strokes.ts'
 import type { PolygonMark } from './types.ts'
 import { repeatAlong, repeatInstances, type ConstructionInstance, type InstanceTransform, type ParametricLine } from './lines.ts'
-import { post } from './post.ts'
 import { scene } from './scene.ts'
 import type { NumberSignal } from './signals.ts'
 import { currentArtworkSeed } from './seed-context.ts'
-import type { ColorValue, PostEffect, Scene } from './types.ts'
+import type { ColorValue, Scene } from './types.ts'
 import type { Vec2 } from './types.ts'
 
 interface RepeatOptions {
@@ -27,8 +26,8 @@ class ArtworkBuilder {
   private construction: ParametricLine[] = []
   private brushes: Brush[] = []
   private strokeStyles: StrokeStyle[] = []
+  private fillStyles: PolygonStyle[] = []
   private extraPolygons: PolygonMark[] = []
-  private effects: PostEffect[] = []
   private background: ColorValue = '#ffffff'
   private framing: { center?: Vec2; scale?: number | Vec2 } = {}
 
@@ -68,14 +67,15 @@ class ArtworkBuilder {
     return this
   }
 
-  /** Add filled polygon marks (see polygon(), regularPolygon(), blob()). */
+  /** Add filled polygon marks (see polygon() and fill()). */
   polygons(...marks: PolygonMark[]): this {
     this.extraPolygons.push(...marks)
     return this
   }
 
-  post(...effects: PostEffect[]): this {
-    this.effects.push(...effects)
+  /** Fill every constructed closed shape as a crisp flat polygon. */
+  fill(...styles: PolygonStyle[]): this {
+    this.fillStyles.push(...(styles.length > 0 ? styles : [{}]))
     return this
   }
 
@@ -97,7 +97,10 @@ class ArtworkBuilder {
         }),
       ),
     )
-    output.polygons = [...this.extraPolygons]
+    output.polygons = [
+      ...this.construction.flatMap((line) => this.fillStyles.map((style) => fill(line, style, { samples: options.samples }))),
+      ...this.extraPolygons,
+    ]
     let scale = typeof this.framing.scale === 'number'
       ? { x: this.framing.scale, y: this.framing.scale }
       : this.framing.scale ?? { x: 1, y: 1 }
@@ -105,7 +108,7 @@ class ArtworkBuilder {
       center: this.framing.center ?? { x: 0, y: 0 },
       scale,
     }
-    return post(output, ...this.effects)
+    return output
   }
 }
 

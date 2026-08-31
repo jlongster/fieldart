@@ -6,6 +6,8 @@ export interface ParametricLine {
   point(context: Progress): Vec2
   ribbonWidth?: NumberSignal
   instance?: ConstructionInstance
+  /** Parameter values of sharp corners, so fills and outlines hit them exactly. */
+  cornerParameters?: number[]
 }
 
 export interface ConstructionInstance<Attributes extends Record<string, unknown> = Record<string, unknown>> {
@@ -60,7 +62,7 @@ export const spiral = (radius: NumberSignal = (p) => p.t * 0.5, turns: NumberSig
   },
 })
 
-/** Horizontal triangle wave from x -0.5 to 0.5: sharp-cornered peaks, useful for hatching and stitched textures. */
+/** Horizontal triangle wave from x -0.5 to 0.5 with sharp-cornered peaks. */
 export const zigzag = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 8): ParametricLine => ({
   point(context) {
     let cycles = context.t * at(frequency, context)
@@ -81,6 +83,7 @@ export const wave = (amplitude: NumberSignal = 0.15, frequency: NumberSignal = 4
 
 /** Axis-aligned rectangle outline centered on the origin, traced clockwise from the top-left corner. */
 export const box = (width: NumberSignal = 1, height: NumberSignal = 1): ParametricLine => ({
+  cornerParameters: [0, 0.25, 0.5, 0.75, 1],
   point(context) {
     let w = at(width, context)
     let h = at(height, context)
@@ -97,16 +100,51 @@ export const box = (width: NumberSignal = 1, height: NumberSignal = 1): Parametr
 /** Square outline centered on the origin: box() with equal sides. */
 export const square = (size: NumberSignal = 1): ParametricLine => box(size, size)
 
+/** Regular polygon outline centered on the origin: ngon(6, 0.3) is a hexagon. */
+export const ngon = (sides = 6, radius = 0.5, phase = 0): ParametricLine => closedPolyline(
+  Array.from({ length: Math.max(3, Math.round(sides)) }, (_, index) => {
+    let angle = (index / Math.max(3, Math.round(sides))) * Math.PI * 2 + phase - Math.PI / 2
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+  }),
+)
+
+/** Star outline centered on the origin, alternating between outer and inner radii. */
+export const star = (points = 5, outer = 0.5, inner = 0.2, phase = 0): ParametricLine => closedPolyline(
+  Array.from({ length: Math.max(2, Math.round(points)) * 2 }, (_, index) => {
+    let count = Math.max(2, Math.round(points)) * 2
+    let angle = (index / count) * Math.PI * 2 + phase - Math.PI / 2
+    let radius = index % 2 === 0 ? outer : inner
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+  }),
+)
+
+/** A closed piecewise-linear shape through explicit corner points. */
+export function closedPolyline(corners: Vec2[]): ParametricLine {
+  if (corners.length < 3) throw new RangeError('A closed shape requires at least three corners')
+  let count = corners.length
+  return {
+    cornerParameters: Array.from({ length: count + 1 }, (_, index) => index / count),
+    point(context) {
+      let distance = Math.min(0.999999, Math.max(0, context.t)) * count
+      let index = Math.floor(distance)
+      let start = corners[index]
+      let end = corners[(index + 1) % count]
+      return { x: lerp(start.x, end.x, distance - index), y: lerp(start.y, end.y, distance - index) }
+    },
+  }
+}
+
 /** Give a line an intrinsic width so brushes paint it as a band instead of a hairline; width may vary along the line. */
 export const ribbon = (source: ParametricLine, options: { width?: NumberSignal } = {}): ParametricLine => ({
   point: (context) => source.point(context),
   ribbonWidth: options.width ?? 0.1,
   instance: source.instance,
+  cornerParameters: source.cornerParameters,
 })
 
 /**
  * Lissajous figure: closed looping curves from two sine frequencies (a, b).
- * Small integer ratios give elegant knots; delta shifts the crossing pattern.
+ * Delta shifts the crossing pattern.
  */
 export const lissajous = (a: NumberSignal = 3, b: NumberSignal = 2, delta: NumberSignal = Math.PI / 2, radius: NumberSignal = 0.5): ParametricLine => ({
   point(context) {
@@ -179,7 +217,7 @@ export interface LineBounds {
   height: number
 }
 
-/** Sampled axis-aligned bounding box of a line; useful for framing or fitting. */
+/** Sampled axis-aligned bounding box of a line. */
 export function boundsOfLine(source: ParametricLine, samples = 2048): LineBounds {
   let points = Array.from({ length: samples }, (_, index) =>
     source.point(progress(index / (samples - 1), { index, count: samples })),
@@ -229,13 +267,14 @@ export function transformLine(source: ParametricLine, options: { rotate?: Number
   }
   output.ribbonWidth = source.ribbonWidth
   output.instance = source.instance
+  output.cornerParameters = source.cornerParameters
   return output
 }
 
 /**
- * Repeat one shape into `count` independently transformed copies: grids, rings,
- * scattered stamps. Each copy gets per-instance attributes and a translate /
- * scale / rotate transform driven by its index and normalized t.
+ * Repeat one shape into `count` independently transformed copies. Each copy
+ * gets per-instance attributes and a translate / scale / rotate transform
+ * driven by its index and normalized t.
  */
 export function repeatInstances<Attributes extends Record<string, unknown> = Record<string, unknown>>(
   shape: ParametricLine,
@@ -260,6 +299,7 @@ export function repeatInstances<Attributes extends Record<string, unknown> = Rec
     let translation = transform.translate ?? { x: 0, y: 0 }
     return {
       instance,
+      cornerParameters: shape.cornerParameters,
       ribbonWidth: shape.ribbonWidth
         ? (context) => at(shape.ribbonWidth!, context) * Math.abs(scaleVector.y)
         : undefined,
@@ -279,7 +319,11 @@ export function repeatInstances<Attributes extends Record<string, unknown> = Rec
 /** Evaluate a line into explicit points with arc-length progress, for when you need the raw coordinates. */
 export function sampleLine(source: ParametricLine, count = 512): SampledLine {
   if (count < 2) throw new RangeError('A line requires at least two samples')
-  let raw = Array.from({ length: count }, (_, index) => source.point(progress(index / (count - 1), { index, count })))
+  // Sharp corners are sampled exactly so polygons and strokes stay crisp.
+  let parameters = new Set(Array.from({ length: count }, (_, index) => index / (count - 1)))
+  for (let corner of source.cornerParameters ?? []) parameters.add(Math.min(1, Math.max(0, corner)))
+  let ordered = [...parameters].sort((a, b) => a - b)
+  let raw = ordered.map((t, index) => source.point(progress(t, { index, count: ordered.length })))
   let distances = [0]
   for (let index = 1; index < raw.length; index++) {
     distances.push(distances[index - 1] + Math.hypot(raw[index].x - raw[index - 1].x, raw[index].y - raw[index - 1].y))
@@ -295,7 +339,7 @@ export function sampleLine(source: ParametricLine, count = 512): SampledLine {
 /**
  * Stamp copies of a shape at evenly spaced points along a guide line, rotated
  * to follow the guide's direction unless `align` is false. Scale and rotate
- * signals vary per copy, e.g. scales shrinking along a spiral.
+ * signals vary per copy.
  */
 export function repeatAlong(shape: ParametricLine, guide: ParametricLine, options: { count: NumberSignal; scale?: NumberSignal; rotate?: NumberSignal; align?: boolean } ): ParametricLine[] {
   let count = Math.max(0, Math.round(at(options.count, progress())))

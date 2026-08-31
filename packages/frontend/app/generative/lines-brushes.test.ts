@@ -5,10 +5,8 @@ import {
   at,
   box,
   boundsOfLine,
-  chromaticAberration,
   circle,
   combineLines,
-  dither,
   line,
   progress,
   repeatAlong,
@@ -150,16 +148,16 @@ describe('brushes and artwork composition', () => {
     expect(first.every((mark) => Math.abs(mark.color.a - 0.2) < 1e-12)).toBe(true)
   })
 
-  test('builds construction brush and post stages tersely', () => {
+  test('builds construction, brush, and fill stages tersely', () => {
     let output = art()
       .paper('#f3edda')
       .frame({ scale: 1.2 })
       .construct(combineLines([circle(0.2), 1], [zigzag(0.02, 8), 0.3]))
       .brush(roundBrush({ size: 0.002, color: '#111111' }))
-      .post(dither(0.2), chromaticAberration(0.001))
+      .fill({ color: '#c6573d', opacity: 0.4 })
       .build({ samples: 300, seed: 'test' })
     expect(output.points.length).toBeGreaterThan(100)
-    expect(output.effects.map((effect) => effect.kind)).toEqual(['dither', 'chromatic-aberration'])
+    expect(output.polygons).toHaveLength(1)
     expect(output.camera.center).toEqual({ x: 0, y: 0 })
     expect(output.camera.scale).toEqual({ x: 1.2, y: 1.2 })
   })
