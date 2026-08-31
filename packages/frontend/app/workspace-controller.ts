@@ -4,7 +4,7 @@ import { abortArtworkSession, artworkBackendURL, createArtworkSession, requestAr
 import { artworkSession, clearArtworkSession, reconcileArtworkSession, storeArtworkSession, updateArtworkSessionSource } from './assets/artwork-session.ts'
 import type { ArtworkWorkerCommand, ArtworkWorkerRequest, ArtworkWorkerResponse } from './artwork-worker-protocol.ts'
 import { randomUUID } from './random-uuid.ts'
-import { builtinStudySources, builtinStudyUrl, blankStudySource } from './assets/builtin-study-sources.ts'
+import { blankStudyUrl } from './assets/builtin-study-sources.ts'
 import { createCodeMirrorInspector, type CodeMirrorInspector } from './assets/code-mirror-inspector.ts'
 import { formatArtworkSource } from './assets/code-inspector.ts'
 import { applyArtworkFileRequest, parseArtworkFileRequest } from './assets/artwork-file.ts'
@@ -84,7 +84,7 @@ class WorkspaceController {
     let url = new URL(location.href)
     let value = url.searchParams.get('source')
     if (!value) {
-      history.replaceState(null, '', builtinStudyUrl(builtinStudySources[0], location.origin))
+      history.replaceState(null, '', blankStudyUrl(location.origin))
       url = new URL(location.href)
       value = url.searchParams.get('source')!
     }
@@ -498,12 +498,7 @@ class WorkspaceController {
     history.pushState(null, '', url)
   }
 
-  clear() { clearArtworkSession(); location.href = `${location.origin}/?${new URLSearchParams({ source: encodeSource(blankStudySource), name: 'Untitled study' })}` }
-
-  selectBuiltin(id: string) {
-    let study = builtinStudySources.find((item) => item.id === id)
-    if (study) { clearArtworkSession(); location.href = builtinStudyUrl(study, location.origin) }
-  }
+  clear() { clearArtworkSession(); location.href = blankStudyUrl(location.origin) }
 
   private connectConversation(sessionID: string | undefined): Promise<void> {
     if (sessionID && this.conversationSessionID === sessionID && this.conversationSocket) {
