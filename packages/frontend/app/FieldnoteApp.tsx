@@ -62,9 +62,10 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
   let messages = conversationFromEvents(events)
   let items = conversationDisplayItems(messages)
   let usage = import.meta.env.DEV ? sessionUsage(events) : undefined
+  let blank = items.length === 0 && !status
   return <section aria-label="Conversation" className="panel thread">
-    <header><strong>Conversation</strong>{usage && usage.totalTokens > 0 && <span className="conversation-usage" title={`${usage.promptTokens.toLocaleString()} in (${usage.cachedTokens.toLocaleString()} cached) · ${usage.completionTokens.toLocaleString()} out`}>{formatTokens(usage.totalTokens)} · ~${usage.cost.toFixed(4)}</span>}<div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div></header>
-    <div className="conversation-list" ref={workspaceController.setConversationList}>
+    <header><strong>Conversation</strong>{usage && usage.totalTokens > 0 && <span className="conversation-usage" title={`${usage.promptTokens.toLocaleString()} in (${usage.cachedTokens.toLocaleString()} cached) · ${usage.completionTokens.toLocaleString()} out`}>{formatTokens(usage.totalTokens)} · ~${usage.cost.toFixed(4)}</span>}{!blank && <div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div>}</header>
+    {!blank && <div className="conversation-list" ref={workspaceController.setConversationList}>
       <div className="conversation-content" ref={workspaceController.setConversationContent}>
         {status && <p className="conversation-status">{status}</p>}
         {items.map((item) => item.type === 'user'
@@ -73,7 +74,7 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
             ? <AssistantText key={item.id} part={item.part} />
             : <ActivityGroup key={item.id} entries={item.entries} />)}
       </div>
-    </div>
+    </div>}
     <div className="conversation-prompt">
       <ArtworkPrompt id="artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
     </div>
