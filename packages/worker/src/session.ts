@@ -33,8 +33,14 @@ export class ArtworkSession {
   private readonly state: DurableObjectState
   private readonly env: Env
   private readonly pendingFiles = new Map<string, PendingFile>()
-  private running = false
-  private aborted = false
+  /**
+   * Run ownership. Abort bumps the generation: the old run becomes a zombie
+   * whose writes are suppressed and which exits at its next checkpoint, while
+   * a new prompt may start immediately instead of waiting for the zombie's
+   * in-flight model call to finish.
+   */
+  private generation = 0
+  private runningGeneration: number | null = null
 
   constructor(state: DurableObjectState, env: Env) {
     this.state = state
@@ -99,57 +105,76 @@ export class ArtworkSession {
     let body = (await request.json().catch(() => undefined)) as PromptBody | undefined
     let text = typeof body?.text === "string" ? body.text.trim() : ""
     if (!text) return new Response("Invalid text", { status: 400 })
-    if (this.running) return Response.json({ error: { message: "A prompt is already running in this session" } }, { status: 409 })
-    this.running = true
-    this.aborted = false
+    if (this.runningGeneration !== null && this.runningGeneration === this.generation) {
+      return Response.json({ error: { message: "A prompt is already running in this session" } }, { status: 409 })
+    }
+    let gen = ++this.generation
+    this.runningGeneration = gen
+    let live = () => gen === this.generation
+    // Zombie runs must not write: suppressed events and history keep an
+    // aborted run from interleaving with its replacement.
+    let emit = (type: string, properties: Record<string, unknown>) => {
+      if (live()) this.emit(type, properties)
+    }
+    let persist = (message: Message) => {
+      if (live()) this.persistMessage(message)
+    }
     try {
       let messages = this.loadHistory()
-      this.admitPrompt(messages, sessionID, text, body ?? {})
+      this.admitPrompt(messages, sessionID, text, body ?? {}, emit, persist)
       await runAgent(
         {
-          callModel: (history, onDelta) => this.callModel(history, onDelta),
-          executeTool: (toolRequest) => this.requestBrowser(toolRequest),
-          emit: (type, properties) => this.emit(type, properties),
-          persist: (message) => this.persistMessage(message),
-          isAborted: () => this.aborted,
+          callModel: (history, onDelta) => this.callModel(history, onDelta, live),
+          executeTool: (toolRequest) => this.requestBrowser(toolRequest, live),
+          emit,
+          persist,
+          isAborted: () => !live(),
         },
         sessionID,
         messages,
       )
-      this.emit("conversation.completed", { sessionID, aborted: this.aborted || undefined })
-      return Response.json({ sessionID, aborted: this.aborted || undefined })
+      emit("conversation.completed", { sessionID, aborted: !live() || undefined })
+      return Response.json({ sessionID, aborted: !live() || undefined })
     } catch (error) {
+      if (!live()) return Response.json({ sessionID, aborted: true })
       let message = error instanceof Error ? error.message : "Artwork generation failed"
-      this.emit("conversation.failed", { sessionID, error: message })
+      emit("conversation.failed", { sessionID, error: message })
       return Response.json({ sessionID, error: { message } }, { status: 502 })
     } finally {
-      this.running = false
+      if (this.runningGeneration === gen) this.runningGeneration = null
     }
   }
 
   /** Append anchor or re-anchor context, then the user message. Append-only, always. */
-  private admitPrompt(messages: Message[], sessionID: string, text: string, body: PromptBody) {
+  private admitPrompt(
+    messages: Message[],
+    sessionID: string,
+    text: string,
+    body: PromptBody,
+    emit: (type: string, properties: Record<string, unknown>) => void,
+    persist: (message: Message) => void,
+  ) {
     let source = typeof body.source === "string" ? body.source : undefined
     let parameters = isRecord(body.parameters) ? body.parameters : undefined
     let push = (message: Message) => {
       messages.push(message)
-      this.persistMessage(message)
+      persist(message)
     }
     if (messages.length === 0) {
       if (source) push({ role: "user", content: anchorText("This conversation edits the artwork below.", source, parameters) })
     } else if (body.sourceEdited === true && source) {
       push({ role: "user", content: anchorText("The user manually edited artwork.ts. Discard your working copy.", source, parameters) })
-      this.emit("conversation.source.updated", { sessionID })
+      emit("conversation.source.updated", { sessionID })
     } else if (body.parametersEdited === true && parameters) {
       push({ role: "user", content: `The user changed parameter values. Current parameter values: ${JSON.stringify(parameters)}` })
     }
     let messageID = newID("msg")
-    this.emit("conversation.user", { sessionID, messageID, text })
+    emit("conversation.user", { sessionID, messageID, text })
     push({ role: "user", content: text })
   }
 
   private abort(sessionID: string): Response {
-    this.aborted = true
+    this.generation++
     for (let [id, pending] of this.pendingFiles) {
       this.pendingFiles.delete(id)
       clearTimeout(pending.timer)
@@ -158,11 +183,11 @@ export class ArtworkSession {
     return Response.json({ aborted: true, sessionID }, { status: 202 })
   }
 
-  private async callModel(messages: Message[], onDelta: (delta: string) => void): Promise<ModelResult> {
+  private async callModel(messages: Message[], onDelta: (delta: string) => void, live: () => boolean): Promise<ModelResult> {
     let options = this.env.AI_GATEWAY ? { gateway: { id: this.env.AI_GATEWAY } } : undefined
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (this.aborted) return { text: "", toolCalls: [] }
+      if (!live()) return { text: "", toolCalls: [] }
       try {
         let result = await this.env.AI.run(
           this.env.AI_MODEL,
@@ -188,12 +213,12 @@ export class ArtworkSession {
   }
 
   /** Ask a connected browser to run a tool. Resolves to an outcome, never throws. */
-  private async requestBrowser(request: ToolRequest): Promise<ToolOutcome> {
+  private async requestBrowser(request: ToolRequest, live: () => boolean): Promise<ToolOutcome> {
     // The browser reconnects after transient socket drops; give it a grace
     // period instead of failing the tool call instantly.
     let sockets = this.state.getWebSockets()
     for (let waited = 0; sockets.length === 0 && waited < 20_000; waited += 500) {
-      if (this.aborted) return { ok: false, error: "The session was aborted" }
+      if (!live()) return { ok: false, error: "The session was aborted" }
       await new Promise((resolve) => setTimeout(resolve, 500))
       sockets = this.state.getWebSockets()
     }
@@ -231,7 +256,7 @@ export class ArtworkSession {
       let normalized = normalizeHistoryMessage(JSON.parse(String(row.message)) as Message)
       if (normalized) messages.push(normalized)
     }
-    return messages
+    return repairDanglingToolCalls(messages)
   }
 
   private persistMessage(message: Message) {
@@ -276,6 +301,38 @@ function isImageMessage(message: Message): boolean {
  * Responses-format message items to plain chat messages, and drop anything
  * else (reasoning, function call items).
  */
+/**
+ * An aborted run can leave an assistant tool_calls message without its tool
+ * responses, which the model endpoint rejects forever after. Close any
+ * dangling calls with synthetic cancellation results. Deterministic, so
+ * repaired history is byte-stable across calls and prompt caching holds.
+ */
+export function repairDanglingToolCalls(messages: Message[]): Message[] {
+  let repaired: Message[] = []
+  for (let index = 0; index < messages.length; index++) {
+    let message = messages[index]
+    repaired.push(message)
+    if (message.role !== "assistant" || !Array.isArray(message.tool_calls)) continue
+    let unresolved = new Map<string, string>()
+    for (let call of message.tool_calls) {
+      if (isRecord(call) && typeof call.id === "string") {
+        let name = isRecord(call.function) && typeof call.function.name === "string" ? call.function.name : "tool"
+        unresolved.set(call.id, name)
+      }
+    }
+    while (index + 1 < messages.length && messages[index + 1].role === "tool") {
+      index++
+      let response = messages[index]
+      if (typeof response.tool_call_id === "string") unresolved.delete(response.tool_call_id)
+      repaired.push(response)
+    }
+    for (let [id, name] of unresolved) {
+      repaired.push({ role: "tool", tool_call_id: id, name, content: "The user cancelled this tool call before it completed." })
+    }
+  }
+  return repaired
+}
+
 function normalizeHistoryMessage(message: Message): Message | undefined {
   if (typeof message.role === "string" && Array.isArray(message.tool_calls)) {
     // Repair rows persisted with truncated (invalid JSON) tool arguments;
