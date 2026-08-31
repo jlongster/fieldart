@@ -119,10 +119,14 @@ export type PostEffect = {
 	kind: "contrast";
 	amount: number;
 };
+/** Callable: `field(point)` and `field.sample(point)` are equivalent. */
 export interface ScalarField {
+	(point: Vec2): number;
 	sample(point: Vec2): number;
 }
+/** Callable: `field(point)` and `field.sample(point)` are equivalent. */
 export interface VectorField {
+	(point: Vec2): Vec2;
 	sample(point: Vec2): Vec2;
 }
 export interface RandomSource {

@@ -1,5 +1,5 @@
 import { appendIntegerToHash, hashSeed, randomFloatFromState } from './random.ts'
-import { scalarField } from './fields.ts'
+import { scalarField, vectorField } from './fields.ts'
 import type { Rect, ScalarField, Vec2, VectorField } from './types.ts'
 
 export interface NoiseOptions {
@@ -60,7 +60,7 @@ export function fbm(seed: string, options: FbmOptions = {}): ScalarField {
 export function noiseVector(seed: string, options: NoiseOptions = {}): VectorField {
   let x = noise(`${seed}:x`, options)
   let y = noise(`${seed}:y`, options)
-  return { sample: (point) => ({ x: x.sample(point), y: y.sample(point) }) }
+  return vectorField((point) => ({ x: x.sample(point), y: y.sample(point) }))
 }
 
 /**
@@ -68,13 +68,11 @@ export function noiseVector(seed: string, options: NoiseOptions = {}): VectorFie
  * a curl field neither converge nor collide, which reads as natural flow.
  */
 export function curl(field: ScalarField, epsilon = 0.001): VectorField {
-  return {
-    sample(point) {
-      let dx = (field.sample({ x: point.x + epsilon, y: point.y }) - field.sample({ x: point.x - epsilon, y: point.y })) / (2 * epsilon)
-      let dy = (field.sample({ x: point.x, y: point.y + epsilon }) - field.sample({ x: point.x, y: point.y - epsilon })) / (2 * epsilon)
-      return { x: dy, y: -dx }
-    },
-  }
+  return vectorField((point) => {
+    let dx = (field.sample({ x: point.x + epsilon, y: point.y }) - field.sample({ x: point.x - epsilon, y: point.y })) / (2 * epsilon)
+    let dy = (field.sample({ x: point.x, y: point.y + epsilon }) - field.sample({ x: point.x, y: point.y - epsilon })) / (2 * epsilon)
+    return { x: dy, y: -dx }
+  })
 }
 
 /**
