@@ -518,7 +518,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   font: inherit;
   font-weight: 500;
 }
-.conversation-tool-details > summary span { font-family: var(--font-mono); font-size: 9.5px; }
 
 .conversation-part + .conversation-part,
 .conversation-part + .conversation-tool,
