@@ -317,15 +317,15 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
 .range-value-input::-webkit-inner-spin-button,
 .range-value-input::-webkit-outer-spin-button { margin: 0; appearance: none; }
 
-/* Sliders follow the control-room prototype: pill track, accent fill,
-   raised white thumb. */
+/* Thumbless pill sliders: a quiet progress line; the whole track is the
+   grab target. Fill turns accent while interacting. */
 .range-control > input[type="range"] {
   --range-progress: 0%;
-  --slider-track: #eeeeee;
-  --slider-thumb-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+  --slider-track: rgba(0, 0, 0, 0.06);
+  --slider-fill: #b9b9b9;
   grid-row: 2;
   grid-column: 1 / -1;
-  height: 18px;
+  height: 16px;
   margin: 0;
   width: 100%;
   background: transparent;
@@ -334,41 +334,44 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   -webkit-appearance: none;
 }
 .range-control > input[type="range"]::-webkit-slider-runnable-track {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
+  background: linear-gradient(to right, var(--slider-fill) 0 var(--range-progress), var(--slider-track) var(--range-progress) 100%);
+}
+.range-control:hover > input[type="range"]::-webkit-slider-runnable-track,
+.range-control > input[type="range"]:active::-webkit-slider-runnable-track {
   background: linear-gradient(to right, var(--accent) 0 var(--range-progress), var(--slider-track) var(--range-progress) 100%);
 }
 .range-control > input[type="range"]::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
-  margin-top: -6px;
+  margin-top: -5.5px;
   border: 0;
-  border-radius: 50%;
-  background: var(--surface-background);
-  box-shadow: var(--slider-thumb-shadow);
+  background: transparent;
+  box-shadow: none;
   appearance: none;
   -webkit-appearance: none;
 }
-.range-control > input[type="range"]:active::-webkit-slider-thumb {
-  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.14), 0 0 0 0.5px rgba(0, 0, 0, 0.24);
-}
 .range-control > input[type="range"]::-moz-range-track {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
   background: var(--slider-track);
 }
 .range-control > input[type="range"]::-moz-range-progress {
-  height: 4px;
+  height: 5px;
   border-radius: 999px;
+  background: var(--slider-fill);
+}
+.range-control:hover > input[type="range"]::-moz-range-progress,
+.range-control > input[type="range"]:active::-moz-range-progress {
   background: var(--accent);
 }
 .range-control > input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border: 0;
-  border-radius: 50%;
-  background: var(--surface-background);
-  box-shadow: var(--slider-thumb-shadow);
+  background: transparent;
+  box-shadow: none;
 }
 .range-control > input[type="range"]:focus-visible {
   outline: 1px solid var(--border-focus);

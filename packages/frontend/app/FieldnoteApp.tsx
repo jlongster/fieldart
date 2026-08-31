@@ -48,7 +48,6 @@ export function FieldnoteApp() {
       {state.showCode && <CodePanel codeStatus={state.codeStatus} />}
 
       <div className="whisper">
-        <span>3300 × 5100 · sRGB PNG</span>
         <button onClick={() => workspaceController.toggleDebug()}>debug</button>
       </div>
       {state.showDebug && <DebugPanel />}
