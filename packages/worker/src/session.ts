@@ -1,6 +1,7 @@
 import { ensureJsonArguments, runAgent, type Message } from "./agent"
 import type { Env } from "./env"
 import { parseModelResult, readModelStream, type ModelDelta, type ModelResult } from "./model"
+import { executeModel } from "./provider"
 import { systemPrompt } from "./system-prompt"
 import { artworkTools, type ToolOutcome, type ToolRequest } from "./tools"
 
@@ -205,25 +206,20 @@ export class ArtworkSession {
   }
 
   private async callModel(messages: Message[], onDelta: ModelDelta, live: () => boolean, signal: AbortSignal): Promise<ModelResult> {
-    // The signal cancels the request at every stage: queued, prefilling
-    // (before the stream exists), and mid-stream.
-    let options: Record<string, unknown> = { signal }
-    if (this.env.AI_GATEWAY) options.gateway = { id: this.env.AI_GATEWAY }
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt++) {
       if (!live() || signal.aborted) return { text: "", reasoning: "", toolCalls: [] }
       try {
-        let result = await this.env.AI.run(
-          this.env.AI_MODEL,
+        let result = await executeModel(
+          this.env,
           {
             messages: [{ role: "system", content: systemPrompt }, ...stripStaleScreenshots(messages)],
             tools: artworkTools,
             max_tokens: 16384,
             stream: true,
             stream_options: { include_usage: true },
-            ...(this.env.AI_REASONING_EFFORT ? { reasoning_effort: this.env.AI_REASONING_EFFORT } : {}),
           },
-          options,
+          signal,
         )
         if (result instanceof ReadableStream) return readModelStream(result, onDelta, signal)
         return parseModelResult(result)
@@ -297,6 +293,7 @@ const modelPrices: Record<string, [number, number, number]> = {
   "@cf/moonshotai/kimi-k2.6": [0.95, 4.0, 0.16],
   "@cf/zai-org/glm-5.3-flash": [0.15, 0.5, 0.03],
   "@cf/openai/gpt-oss-120b": [0.35, 0.75, 0.35],
+  "deepseek/deepseek-v4-flash-vision-exp": [0.22, 0.66, 0.022],
 }
 
 /** Estimated cost in USD for one model call; 0 when the model is unpriced. */

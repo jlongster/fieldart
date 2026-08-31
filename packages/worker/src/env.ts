@@ -12,6 +12,10 @@ export interface Env {
   AI_REASONING_EFFORT?: string
   /** Gateway auth token for direct HTTP calls to gateway provider endpoints (BYOK). Secret; set via .dev.vars or wrangler secret. */
   AI_GATEWAY_TOKEN?: string
+  /** Cloudflare account id; needed to build gateway provider URLs. */
+  CF_ACCOUNT_ID?: string
+  /** Optional DeepSeek key sent per-request; unnecessary when the key is stored in the gateway (BYOK). */
+  DEEPSEEK_API_KEY?: string
   /** Set to "true" in .dev.vars to expose /api/eval/model for the eval harness. */
   EVAL?: string
 }

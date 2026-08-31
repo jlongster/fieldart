@@ -1,4 +1,5 @@
 import type { Env } from "./env"
+import { executeModel } from "./provider"
 import { ArtworkSession } from "./session"
 
 export { ArtworkSession }
@@ -35,11 +36,10 @@ export default {
     if (url.pathname === "/api/eval/model" && request.method === "POST" && env.EVAL === "true") {
       let body = (await request.json().catch(() => undefined)) as { messages?: unknown; tools?: unknown; max_tokens?: unknown } | undefined
       if (!Array.isArray(body?.messages)) return new Response("Invalid messages", { status: 400 })
-      let result = await env.AI.run(env.AI_MODEL, {
+      let result = await executeModel(env, {
         messages: body.messages,
         tools: body.tools,
         max_tokens: typeof body.max_tokens === "number" ? body.max_tokens : 4096,
-        ...(env.AI_REASONING_EFFORT ? { reasoning_effort: env.AI_REASONING_EFFORT } : {}),
       })
       return Response.json(result)
     }

@@ -50,7 +50,10 @@ function parseUsage(value: unknown): ModelUsage | undefined {
   return {
     promptTokens: typeof value.prompt_tokens === "number" ? value.prompt_tokens : 0,
     completionTokens: typeof value.completion_tokens === "number" ? value.completion_tokens : 0,
-    cachedTokens: typeof details.cached_tokens === "number" ? details.cached_tokens : 0,
+    cachedTokens: typeof details.cached_tokens === "number"
+      ? details.cached_tokens
+      // DeepSeek reports cache hits with its own field name.
+      : typeof value.prompt_cache_hit_tokens === "number" ? value.prompt_cache_hit_tokens : 0,
   }
 }
 
