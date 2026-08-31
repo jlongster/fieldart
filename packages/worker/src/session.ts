@@ -1,6 +1,6 @@
 import { ensureJsonArguments, runAgent, type Message } from "./agent"
 import type { Env } from "./env"
-import { parseModelResult, readModelStream, type ModelResult } from "./model"
+import { parseModelResult, readModelStream, type ModelDelta, type ModelResult } from "./model"
 import { systemPrompt } from "./system-prompt"
 import { artworkTools, type ToolOutcome, type ToolRequest } from "./tools"
 
@@ -192,14 +192,14 @@ export class ArtworkSession {
     return Response.json({ aborted: true, sessionID }, { status: 202 })
   }
 
-  private async callModel(messages: Message[], onDelta: (delta: string) => void, live: () => boolean, signal: AbortSignal): Promise<ModelResult> {
+  private async callModel(messages: Message[], onDelta: ModelDelta, live: () => boolean, signal: AbortSignal): Promise<ModelResult> {
     // The signal cancels the request at every stage: queued, prefilling
     // (before the stream exists), and mid-stream.
     let options: Record<string, unknown> = { signal }
     if (this.env.AI_GATEWAY) options.gateway = { id: this.env.AI_GATEWAY }
     let lastError: unknown
     for (let attempt = 0; attempt < 3; attempt++) {
-      if (!live() || signal.aborted) return { text: "", toolCalls: [] }
+      if (!live() || signal.aborted) return { text: "", reasoning: "", toolCalls: [] }
       try {
         let result = await this.env.AI.run(
           this.env.AI_MODEL,
@@ -215,7 +215,7 @@ export class ArtworkSession {
         return parseModelResult(result)
       } catch (error) {
         // A cancelled request is not a failure; exit without retrying.
-        if (signal.aborted || !live()) return { text: "", toolCalls: [] }
+        if (signal.aborted || !live()) return { text: "", reasoning: "", toolCalls: [] }
         lastError = error
         // Retry transient inference failures; validation errors (4xx) recur identically.
         let message = error instanceof Error ? error.message : String(error)

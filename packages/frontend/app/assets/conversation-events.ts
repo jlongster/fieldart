@@ -53,6 +53,12 @@ export function conversationFromEvents(events: ConversationEvent[]): Conversatio
     if (event.type === 'conversation.text' && typeof value.textID === 'string' && typeof value.text === 'string') {
       upsertPart(message, { id: partID('text', value.textID), type: 'text', text: value.text, streaming: false })
     }
+    if (event.type === 'conversation.reasoning.delta' && typeof value.reasoningID === 'string' && typeof value.delta === 'string') {
+      appendPart(message, value.reasoningID, 'reasoning', value.delta)
+    }
+    if (event.type === 'conversation.reasoning' && typeof value.reasoningID === 'string' && typeof value.text === 'string') {
+      upsertPart(message, { id: partID('reasoning', value.reasoningID), type: 'reasoning', text: value.text, streaming: false })
+    }
     if (event.type === 'conversation.tool.called' && typeof value.callID === 'string' && typeof value.tool === 'string') {
       upsertPart(message, { id: partID('tool', value.callID), type: 'tool', name: value.tool, status: 'running', text: toolCallText(value.tool, value.input), edit: value.tool === 'edit' ? editChange(value.input) : undefined })
     }

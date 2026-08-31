@@ -1,4 +1,4 @@
-import type { ModelResult, ToolCall } from "./model"
+import type { ModelDelta, ModelResult, ToolCall } from "./model"
 import { parseToolCall, toolFailureText, toolResultText, type ToolOutcome, type ToolRequest } from "./tools"
 
 export type Message = Record<string, unknown>
@@ -10,7 +10,7 @@ export type Message = Record<string, unknown>
  * eval harness.
  */
 export interface AgentDeps {
-  callModel(messages: Message[], onDelta: (delta: string) => void): Promise<ModelResult>
+  callModel(messages: Message[], onDelta: ModelDelta): Promise<ModelResult>
   executeTool(request: ToolRequest): Promise<ToolOutcome>
   emit(type: string, properties: Record<string, unknown>): void
   /** Persist a history message durably. The loop also appends it to `messages`. */
@@ -36,13 +36,19 @@ export async function runAgent(deps: AgentDeps, sessionID: string, messages: Mes
   for (let step = 0; step < maxSteps; step++) {
     if (deps.isAborted()) return
     let textID = newID("txt")
-    let result = await deps.callModel(messages, (delta) => {
-      deps.emit("conversation.text.delta", { sessionID, assistantMessageID, textID, delta })
+    let reasoningID = newID("rsn")
+    let result = await deps.callModel(messages, (delta, channel) => {
+      if (channel === "reasoning") deps.emit("conversation.reasoning.delta", { sessionID, assistantMessageID, reasoningID, delta })
+      else deps.emit("conversation.text.delta", { sessionID, assistantMessageID, textID, delta })
     })
     if (deps.isAborted()) return
     // Completely empty responses are transient model flakes; retry before
     // silently finishing the turn with nothing.
     if (result.text.length === 0 && result.toolCalls.length === 0 && ++emptyTurns <= 2) continue
+    if (result.reasoning.length > 0) {
+      // Reasoning is displayed but never enters model history.
+      deps.emit("conversation.reasoning", { sessionID, assistantMessageID, reasoningID, text: result.reasoning })
+    }
     if (result.text.length > 0) {
       deps.emit("conversation.text", { sessionID, assistantMessageID, textID, text: result.text })
     }

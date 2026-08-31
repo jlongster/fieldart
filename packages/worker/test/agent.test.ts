@@ -29,8 +29,8 @@ describe("runAgent", () => {
   test("runs tool calls, feeds outcomes back, and finishes with text", async () => {
     let { deps, events, persisted, requests } = makeDeps(
       [
-        { text: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "red", newString: "blue" } }] },
-        { text: "Done: the color is now blue.", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "red", newString: "blue" } }] },
+        { text: "Done: the color is now blue.", reasoning: "", toolCalls: [] },
       ],
       [{ ok: true, result: { message: "Edited artwork.ts successfully", patch: "p", additions: 1, deletions: 1 } }],
     )
@@ -52,8 +52,8 @@ describe("runAgent", () => {
   test("failed tools report the error with the current source and let the model recover", async () => {
     let { deps, events, persisted } = makeDeps(
       [
-        { text: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "missing", newString: "x" } }] },
-        { text: "Could not apply the change.", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "edit", arguments: { oldString: "missing", newString: "x" } }] },
+        { text: "Could not apply the change.", reasoning: "", toolCalls: [] },
       ],
       [{ ok: false, error: "oldString was not found in artwork.ts", source: "current source" }],
     )
@@ -68,8 +68,8 @@ describe("runAgent", () => {
   test("successful screenshots inject the image as a user message", async () => {
     let { deps, persisted } = makeDeps(
       [
-        { text: "", toolCalls: [{ id: "call_1", name: "screenshot", arguments: {} }] },
-        { text: "Looks balanced.", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "screenshot", arguments: {} }] },
+        { text: "Looks balanced.", reasoning: "", toolCalls: [] },
       ],
       [{ ok: true, result: { message: "Screenshot captured", image: "data:image/jpeg;base64,abc", width: 100, height: 150 } }],
     )
@@ -83,12 +83,23 @@ describe("runAgent", () => {
     ])
   })
 
+  test("emits reasoning as display events without persisting it", async () => {
+    let { deps, events, persisted } = makeDeps(
+      [{ text: "Done.", reasoning: "I should consider the palette first.", toolCalls: [] }],
+      [],
+    )
+    await runAgent(deps, "ses_1", [{ role: "user", content: "x" }])
+    let reasoning = events.find((event) => event.type === "conversation.reasoning")
+    expect(reasoning?.properties.text).toBe("I should consider the palette first.")
+    expect(JSON.stringify(persisted)).not.toContain("palette")
+  })
+
   test("retries empty model responses before finishing", async () => {
     let { deps, events } = makeDeps(
       [
-        { text: "", toolCalls: [] },
-        { text: "", toolCalls: [] },
-        { text: "Here is the plan.", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [] },
+        { text: "Here is the plan.", reasoning: "", toolCalls: [] },
       ],
       [],
     )
@@ -102,8 +113,8 @@ describe("runAgent", () => {
     let truncated = '{"content": "unterminated'
     let { deps, persisted } = makeDeps(
       [
-        { text: "", toolCalls: [{ id: "call_1", name: "write", arguments: truncated }] },
-        { text: "That did not work.", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "write", arguments: truncated }] },
+        { text: "That did not work.", reasoning: "", toolCalls: [] },
       ],
       [],
     )
@@ -123,8 +134,8 @@ describe("runAgent", () => {
   test("invalid tool calls fail without executing", async () => {
     let { deps, requests } = makeDeps(
       [
-        { text: "", toolCalls: [{ id: "call_1", name: "delete", arguments: {} }] },
-        { text: "ok", toolCalls: [] },
+        { text: "", reasoning: "", toolCalls: [{ id: "call_1", name: "delete", arguments: {} }] },
+        { text: "ok", reasoning: "", toolCalls: [] },
       ],
       [],
     )

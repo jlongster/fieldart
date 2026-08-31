@@ -88,6 +88,22 @@ describe("readModelStream", () => {
     expect(cancelled).toBe(true)
   })
 
+  test("streams reasoning deltas on their own channel", async () => {
+    let channels: Array<[string, string]> = []
+    let result = await readModelStream(
+      sseStream([
+        JSON.stringify({ choices: [{ delta: { reasoning_content: "think" } }] }),
+        JSON.stringify({ choices: [{ delta: { reasoning_content: "ing" } }] }),
+        JSON.stringify({ choices: [{ delta: { content: "answer" } }] }),
+        "[DONE]",
+      ]),
+      (delta, channel) => channels.push([channel, delta]),
+    )
+    expect(result.reasoning).toBe("thinking")
+    expect(result.text).toBe("answer")
+    expect(channels).toEqual([["reasoning", "think"], ["reasoning", "ing"], ["text", "answer"]])
+  })
+
   test("assembles legacy per-chunk response text", async () => {
     let deltas: string[] = []
     let result = await readModelStream(sseStream([JSON.stringify({ response: "a" }), JSON.stringify({ response: "b" })]), (d) => deltas.push(d))

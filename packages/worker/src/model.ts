@@ -6,8 +6,12 @@ export interface ToolCall {
 
 export interface ModelResult {
   text: string
+  /** Model thinking, when the model exposes it. Display-only; never replayed. */
+  reasoning: string
   toolCalls: ToolCall[]
 }
+
+export type ModelDelta = (delta: string, channel: "text" | "reasoning") => void
 
 /**
  * Parse a complete (non-streamed) Workers AI text-generation result in either
@@ -20,13 +24,21 @@ export function parseModelResult(result: unknown): ModelResult {
     let message = result.choices[0].message
     return {
       text: typeof message.content === "string" ? message.content : "",
+      reasoning: reasoningText(message),
       toolCalls: normalizeToolCalls(message.tool_calls),
     }
   }
   return {
     text: typeof result.response === "string" ? result.response : "",
+    reasoning: "",
     toolCalls: normalizeToolCalls(result.tool_calls),
   }
+}
+
+function reasoningText(value: Record<string, unknown>): string {
+  if (typeof value.reasoning_content === "string") return value.reasoning_content
+  if (typeof value.reasoning === "string") return value.reasoning
+  return ""
 }
 
 /**
@@ -38,10 +50,11 @@ export function parseModelResult(result: unknown): ModelResult {
  * while blocked waiting for the next chunk — which also aborts the inference
  * upstream. The partial result assembled so far is returned.
  */
-export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelta: (delta: string) => void, signal?: AbortSignal): Promise<ModelResult> {
+export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelta: ModelDelta, signal?: AbortSignal): Promise<ModelResult> {
   let decoder = new TextDecoder()
   let buffered = ""
   let text = ""
+  let reasoning = ""
   let partials = new Map<number, { id?: string; name?: string; arguments: string }>()
   let nextIndex = 0
 
@@ -56,14 +69,19 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
     if (!isRecord(chunk)) return
     if (typeof chunk.response === "string" && chunk.response.length > 0) {
       text += chunk.response
-      onDelta(chunk.response)
+      onDelta(chunk.response, "text")
     }
     let choice = Array.isArray(chunk.choices) && isRecord(chunk.choices[0]) ? chunk.choices[0] : undefined
     let delta = choice && isRecord(choice.delta) ? choice.delta : undefined
     if (!delta) return
     if (typeof delta.content === "string" && delta.content.length > 0) {
       text += delta.content
-      onDelta(delta.content)
+      onDelta(delta.content, "text")
+    }
+    let thought = reasoningText(delta)
+    if (thought.length > 0) {
+      reasoning += thought
+      onDelta(thought, "reasoning")
     }
     if (!Array.isArray(delta.tool_calls)) return
     for (let item of delta.tool_calls) {
@@ -117,7 +135,7 @@ export async function readModelStream(stream: ReadableStream<Uint8Array>, onDelt
       arguments: partial.arguments,
     })
   }
-  return { text, toolCalls }
+  return { text, reasoning, toolCalls }
 }
 
 /** Accept tool calls in either the OpenAI shape or the legacy Workers AI shape. */

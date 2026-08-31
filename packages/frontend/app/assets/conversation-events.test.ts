@@ -27,6 +27,17 @@ describe('conversation events', () => {
     expect(conversationFromEvents(finalized)[0]?.content).toEqual([{ id: 'text:text_1', type: 'text', text: 'Hello world', streaming: false }])
   })
 
+  test('streams reasoning into a collapsed part and finalizes it', () => {
+    let events = [
+      { id: 'evt_1', type: 'conversation.assistant', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1' } },
+      { id: 'evt_2', type: 'conversation.reasoning.delta', properties: { assistantMessageID: 'msg_1', reasoningID: 'rsn_1', delta: 'Consider ' } },
+      { id: 'evt_3', type: 'conversation.reasoning.delta', properties: { assistantMessageID: 'msg_1', reasoningID: 'rsn_1', delta: 'the palette.' } },
+    ]
+    expect(conversationFromEvents(events)[0]?.content).toEqual([{ id: 'reasoning:rsn_1', type: 'reasoning', text: 'Consider the palette.', streaming: true }])
+    let finalized = [...events, { id: 'evt_4', type: 'conversation.reasoning', properties: { assistantMessageID: 'msg_1', reasoningID: 'rsn_1', text: 'Consider the palette.' } }]
+    expect(conversationFromEvents(finalized)[0]?.content).toEqual([{ id: 'reasoning:rsn_1', type: 'reasoning', text: 'Consider the palette.', streaming: false }])
+  })
+
   test('labels set_parameters tool calls with the changed keys', () => {
     let events = [
       { id: 'evt_1', type: 'conversation.tool.called', properties: { assistantMessageID: 'msg_1', callID: 'call_1', tool: 'set_parameters', input: { type: 'set_parameters', changes: { barCount: 9, foreground: 'red' } } } },
