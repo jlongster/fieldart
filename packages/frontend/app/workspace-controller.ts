@@ -12,7 +12,7 @@ import { encodeArtworkScreenshot } from './assets/artwork-screenshot.ts'
 import { artworkPatch } from './assets/artwork-diff.ts'
 import { isConversationNearBottom } from './assets/conversation-scroll.ts'
 import { SerialQueue } from './assets/serial-queue.ts'
-import { appendConversationEvent, parseConversationEvent } from './assets/conversation-events.ts'
+import { appendConversationEvent, conversationRunning, parseConversationEvent } from './assets/conversation-events.ts'
 import { decodeSource, encodeSource, isCompressedSource } from './assets/source-codec.ts'
 import { getScreenPixelRatio, observeScreenPixelRatio, resolveScreenResolution } from './assets/screen-resolution.ts'
 import { coercePromptParameter, validatePromptParameter, type StudyParameterDefinition, type StudyParameters } from './study-definition.ts'
@@ -470,7 +470,9 @@ class WorkspaceController {
   }
 
   cancelPrompt() {
-    if (!workspaceStore.get(workspaceAtom).promptPending) return
+    let state = workspaceStore.get(workspaceAtom)
+    // After a reload only the event log knows a generation is running.
+    if (!state.promptPending && !conversationRunning(state.conversationEvents)) return
     console.info('[Fieldnote prompt] Stop requested')
     this.generation++
     let sessionID = artworkSession(this.promptPreviousSource ?? workspaceStore.get(workspaceAtom).source)

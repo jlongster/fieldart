@@ -26,6 +26,20 @@ export function appendConversationEvent(events: ConversationEvent[], event: Conv
   return events.some((item) => item.id === event.id) ? events : [...events, event]
 }
 
+/**
+ * True while the latest prompt turn is still running: a user message has
+ * arrived without a later completed or failed event. Derived from the event
+ * log so a reloaded page can still see (and stop) an in-flight generation.
+ */
+export function conversationRunning(events: ConversationEvent[]): boolean {
+  let running = false
+  for (let event of events) {
+    if (event.type === 'conversation.user') running = true
+    else if (event.type === 'conversation.completed' || event.type === 'conversation.failed') running = false
+  }
+  return running
+}
+
 export function conversationFromEvents(events: ConversationEvent[]): ConversationMessage[] {
   let messages: ConversationMessage[] = []
   for (let event of events) {

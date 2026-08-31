@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { appendConversationEvent, conversationFromEvents, parseConversationEvent, reasoningSummary } from './conversation-events.ts'
+import { appendConversationEvent, conversationFromEvents, conversationRunning, parseConversationEvent, reasoningSummary } from './conversation-events.ts'
 
 describe('conversation events', () => {
   test('derives user and assistant messages from conversation events', () => {
@@ -118,5 +118,16 @@ describe('conversation events', () => {
     let event = parseConversationEvent({ id: 'evt_1', type: 'conversation.assistant', properties: { sessionID: 'ses_1', assistantMessageID: 'msg_1' } })!
     expect(appendConversationEvent([event], event)).toHaveLength(1)
     expect(parseConversationEvent({ type: 'invalid' })).toBeUndefined()
+  })
+
+  test('derives the running state from the event log', () => {
+    let user = { id: 'evt_1', type: 'conversation.user', properties: {} }
+    let completed = { id: 'evt_2', type: 'conversation.completed', properties: {} }
+    let failed = { id: 'evt_3', type: 'conversation.failed', properties: {} }
+    expect(conversationRunning([])).toBe(false)
+    expect(conversationRunning([user])).toBe(true)
+    expect(conversationRunning([user, completed])).toBe(false)
+    expect(conversationRunning([user, failed])).toBe(false)
+    expect(conversationRunning([user, completed, { ...user, id: 'evt_4' }])).toBe(true)
   })
 })

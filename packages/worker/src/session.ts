@@ -202,6 +202,10 @@ export class ArtworkSession {
       clearTimeout(pending.timer)
       pending.resolve({ ok: false, error: "The session was aborted" })
     }
+    // The aborted run's own emits are generation-suppressed, so close the turn
+    // here; clients derive their running state from the event log. A redundant
+    // completed event on an idle session is harmless.
+    this.emit("conversation.completed", { sessionID, aborted: true })
     return Response.json({ aborted: true, sessionID }, { status: 202 })
   }
 

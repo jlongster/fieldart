@@ -7,7 +7,7 @@ import type { NumberParameterDefinition, StudyParameterDefinition, StudyParamete
 import { workspaceController } from './workspace-controller.ts'
 import { updateWorkspace, workspaceAtom } from './workspace-state.ts'
 import { color, isInSrgbGamut, oklch, parseColor, toOklch } from './generative/color.ts'
-import { conversationFromEvents, reasoningSummary, type ConversationMessage, type ConversationPart, type ConversationEvent } from './assets/conversation-events.ts'
+import { conversationFromEvents, conversationRunning, reasoningSummary, type ConversationMessage, type ConversationPart, type ConversationEvent } from './assets/conversation-events.ts'
 import { conversationDisplayItems, type ConversationActivityPart } from './assets/conversation-display.ts'
 import { OklchColorPicker } from './assets/color-picker/OklchColorPicker.tsx'
 import './styles.css'
@@ -63,6 +63,9 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
   let items = conversationDisplayItems(messages)
   let usage = import.meta.env.DEV ? sessionUsage(events) : undefined
   let blank = items.length === 0 && !status
+  // The event log keeps the running state true across page reloads, so an
+  // in-flight generation can still be stopped after a refresh.
+  let pending = promptPending || conversationRunning(events)
   return <div className="thread-stack">
   <section aria-label="Conversation" className="panel thread">
     <header><strong>Conversation</strong>{usage && usage.totalTokens > 0 && <span className="conversation-usage" title={`${usage.promptTokens.toLocaleString()} in (${usage.cachedTokens.toLocaleString()} cached) · ${usage.completionTokens.toLocaleString()} out`}>{formatTokens(usage.totalTokens)} · ~${usage.cost.toFixed(4)}</span>}{!blank && <div className="conversation-actions"><button aria-label="Export session" onClick={() => workspaceController.exportSession()}>Export</button><button disabled={resetting} onClick={() => workspaceController.resetConversation()}>Reset</button></div>}</header>
@@ -77,11 +80,11 @@ function ConversationPanel({ events, status, resetting, promptText, promptPendin
       </div>
     </div>}
     <div className="conversation-prompt">
-      <ArtworkPrompt id="artwork-prompt" text={promptText} pending={promptPending} ready={promptReady} />
+      <ArtworkPrompt id="artwork-prompt" text={promptText} pending={pending} ready={promptReady} />
     </div>
   </section>
   <div className="thread-suggestions">
-    <button disabled={promptPending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>Make something new</button>
+    <button disabled={pending || !promptReady} onClick={() => workspaceController.clearAndCreate()}>Make something new</button>
   </div>
   </div>
 }
