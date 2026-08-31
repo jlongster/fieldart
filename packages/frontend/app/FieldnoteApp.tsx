@@ -295,7 +295,6 @@ function OklchColorControl({ parameterKey, label, value }: { parameterKey: strin
 function OklchPicker({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
   let resolved = safeOklch(value)
   let [inputMode, setInputMode] = useState<'hex' | 'lch'>('lch')
-  let [chartMode, setChartMode] = useState<'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness'>('auto')
   let [modifier, setModifier] = useState<'shift' | undefined>(undefined)
   // Alpha is preserved across edits; the picker itself works in opaque OKLCH.
   let apply = (next: { l: number; c: number; h: number }) => onChange(formatOklch({ ...next, alpha: resolved.alpha }))
@@ -303,12 +302,12 @@ function OklchPicker({ label, value, onChange }: { label: string; value: string;
     <OklchColorPicker
       value={{ l: resolved.l, c: resolved.c, h: resolved.h }}
       inputMode={inputMode}
-      chartMode={chartMode}
+      chartMode="okhsv"
       modifier={modifier}
       onChange={apply}
       onPreviewChange={apply}
       onInputModeChange={setInputMode}
-      onChartModeChange={setChartMode}
+      onChartModeChange={() => {}}
       onModifierChange={setModifier}
       onPointSelect={() => {}}
       onPointHover={() => {}}

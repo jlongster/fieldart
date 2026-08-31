@@ -613,31 +613,6 @@ export function OklchColorPicker({ value, previousValue, inputMode, chartMode, m
 
   return (
     <div className="relative w-[244px] font-mono text-[11px] text-[var(--picker-foreground)]" data-chart-mode={availableChartMode} data-effective-chart-mode={effectiveChartMode} data-shift={modifier === 'shift'} data-picker-modifiers ref={(node) => { rootRef.current = node; return mountModifiers(node) }}>
-      <div className="mb-1.5 flex h-5 items-center justify-end">
-        <PickerSelect
-          container={rootRef}
-          id="picker-chart-mode"
-          label="Color chart mode"
-          value={availableChartMode}
-          bare
-          railAligned
-          showIndicator={false}
-          onValueChange={(next) => onChartModeChange(next as 'auto' | 'okhsv' | 'okhsl' | 'absolute' | 'hue-lightness')}
-          options={[
-            { value: 'auto', label: 'Auto' },
-            { value: 'okhsv', label: 'HSV' },
-            { value: 'okhsl', label: 'HSL' },
-            ...(multipleSwatches ? [
-              { value: 'absolute', label: 'Absolute chroma' },
-              { value: 'hue-lightness', label: 'Hue / lightness gamut' },
-            ] : []),
-          ]}
-          icon={<svg className="pointer-events-none" width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path d="M5.8 1.5H8.2L8.55 2.85C8.9 3 9.23 3.19 9.52 3.42L10.85 3.03L12.05 5.1L11.05 6.06C11.08 6.37 11.08 6.68 11.05 6.99L12.05 7.95L10.85 10.02L9.52 9.63C9.23 9.86 8.9 10.05 8.55 10.2L8.2 11.55H5.8L5.45 10.2C5.1 10.05 4.77 9.86 4.48 9.63L3.15 10.02L1.95 7.95L2.95 6.99C2.92 6.68 2.92 6.37 2.95 6.06L1.95 5.1L3.15 3.03L4.48 3.42C4.77 3.19 5.1 3 5.45 2.85L5.8 1.5Z" stroke="currentColor" strokeLinejoin="round" />
-            <circle cx="7" cy="6.53" r="1.65" stroke="currentColor" />
-          </svg>}
-        />
-      </div>
       <div className="flex gap-2">
         <div
           className="relative h-[220px] w-[220px] cursor-crosshair touch-none overflow-hidden rounded-[2px]"
