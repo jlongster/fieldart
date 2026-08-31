@@ -18,6 +18,7 @@ SOURCE RULES
 - For brush work prefer stroke() and the .stroke() builder step (variable width via signals, taper(), grain, wetness) over dot brushes; use blend: 'multiply' when overlapping marks should darken like ink.
 - For organic composition use noise()/fbm() fields, curl() + streamlines() for flow, poissonDisc() for even organic placement, and blob()/polygon() for filled shapes.
 - Choose colors with ramp() or weightedPalette() in OKLCH rather than many hard-coded hex values.
+- Compose with strong value contrast: a light paper (OKLCH lightness around 0.93-0.97) with clearly darker or saturated marks, unless the user asks for a dark piece. Avoid mid-gray-on-gray. Use post effects sparingly (grain <= 0.06, vignette <= 0.25) or not at all.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.
 - Preserve useful parameters and stable element IDs unless the request makes them obsolete.

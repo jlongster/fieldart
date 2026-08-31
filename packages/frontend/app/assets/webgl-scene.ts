@@ -120,7 +120,7 @@ void main() {
     value = mix(value, quantized, clamp(u_dither, 0.0, 1.0));
   }
   float edge = length(v_uv - 0.5) * 1.4142;
-  float vignette = smoothstep(1.0, max(0.0, 1.0 - u_vignetteSoftness), edge);
+  float vignette = smoothstep(max(0.0, 1.0 - u_vignetteSoftness), 1.0, edge);
   value *= 1.0 - vignette * u_vignette;
   outputColor = vec4(clamp(value, 0.0, 1.0), center.a);
 }`
