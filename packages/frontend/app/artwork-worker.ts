@@ -83,8 +83,14 @@ function respond(message: ArtworkWorkerResponse) {
   globalThis.postMessage(message)
 }
 
+/** Export prints at 3300px wide; previews render at that scale and downsample so tone matches the print exactly. */
+const exportWidth = 3300
+
 function timedRender(renderer: WebGlSceneRenderer, scene: Scene, evaluationMs: number) {
   let start = performance.now()
-  let marks = renderer.render(scene, true)
+  let canvas = renderer.canvas
+  let factor = Math.min(6, Math.max(1, exportWidth / Math.max(1, canvas.width)))
+  let target = factor > 1.05 ? { width: Math.round(canvas.width * factor), height: Math.round(canvas.height * factor) } : undefined
+  let marks = renderer.render(scene, true, target)
   return { evaluationMs, renderMs: performance.now() - start, marks }
 }

@@ -125,6 +125,15 @@ void main() {
   outputColor = vec4(clamp(value, 0.0, 1.0), center.a);
 }`
 
+const blitVertex = `#version 300 es
+in vec2 a_position; out vec2 v_uv;
+void main() { v_uv = a_position * 0.5 + 0.5; gl_Position = vec4(a_position, 0.0, 1.0); }`
+
+const blitFragment = `#version 300 es
+precision highp float; in vec2 v_uv; out vec4 outputColor;
+uniform sampler2D u_source;
+void main() { outputColor = texture(u_source, v_uv); }`
+
 const fullscreenQuad = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1])
 
 export class WebGlSceneRenderer {
@@ -139,10 +148,14 @@ export class WebGlSceneRenderer {
   readonly shapeVao: WebGLVertexArrayObject
   readonly strokeVao: WebGLVertexArrayObject
   readonly postProgram: WebGLProgram
+  readonly blitProgram: WebGLProgram
   readonly postBuffer: WebGLBuffer
   readonly postVao: WebGLVertexArrayObject
+  readonly blitVao: WebGLVertexArrayObject
   readonly framebuffer: WebGLFramebuffer
   readonly texture: WebGLTexture
+  readonly supersampleFramebuffer: WebGLFramebuffer
+  readonly supersampleTexture: WebGLTexture
   private pointValues = new Float32Array(0)
   private shapeValues = new Float32Array(0)
   private strokeValues = new Float32Array(0)
@@ -151,6 +164,11 @@ export class WebGlSceneRenderer {
   private strokeBufferBytes = 0
   private framebufferWidth = 0
   private framebufferHeight = 0
+  private supersampleWidth = 0
+  private supersampleHeight = 0
+  /** Dimensions of the surface currently being drawn into. */
+  private renderWidth = 0
+  private renderHeight = 0
 
   constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
     let gl = canvas.getContext('webgl2', { alpha: false, antialias: true, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null
@@ -160,6 +178,7 @@ export class WebGlSceneRenderer {
     this.shapeProgram = createProgram(gl, shapeVertex, shapeFragment)
     this.strokeProgram = createProgram(gl, strokeVertex, strokeFragment)
     this.postProgram = createProgram(gl, postVertex, postFragment)
+    this.blitProgram = createProgram(gl, blitVertex, blitFragment)
     this.pointBuffer = gl.createBuffer()!
     this.shapeBuffer = gl.createBuffer()!
     this.strokeBuffer = gl.createBuffer()!
@@ -168,22 +187,38 @@ export class WebGlSceneRenderer {
     this.strokeVao = gl.createVertexArray()!
     this.postBuffer = gl.createBuffer()!
     this.postVao = gl.createVertexArray()!
+    this.blitVao = gl.createVertexArray()!
     this.framebuffer = gl.createFramebuffer()!
     this.texture = gl.createTexture()!
+    this.supersampleFramebuffer = gl.createFramebuffer()!
+    this.supersampleTexture = gl.createTexture()!
     gl.bindBuffer(gl.ARRAY_BUFFER, this.postBuffer)
     gl.bufferData(gl.ARRAY_BUFFER, fullscreenQuad, gl.STATIC_DRAW)
   }
 
-  render(scene: Scene, synchronize = false): number {
+  /**
+   * Render the scene. With a `target` larger than the canvas, marks are drawn
+   * at target resolution and mipmap-downsampled onto the canvas, so the
+   * preview shows exactly the tone of a print at that resolution instead of
+   * losing ink to dot-per-pixel saturation.
+   */
+  render(scene: Scene, synchronize = false, target?: { width: number; height: number }): number {
     let { gl } = this
     let hasEffects = scene.effects.length > 0
-    if (hasEffects) {
+    let maxSize = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number
+    let supersampled = target !== undefined && (target.width > this.canvas.width || target.height > this.canvas.height)
+    this.renderWidth = supersampled ? Math.min(maxSize, target!.width) : this.canvas.width
+    this.renderHeight = supersampled ? Math.min(maxSize, target!.height) : this.canvas.height
+    if (supersampled) {
+      this.prepareSupersample(this.renderWidth, this.renderHeight)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.supersampleFramebuffer)
+    } else if (hasEffects) {
       this.prepareFramebuffer()
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer)
     } else {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     }
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height)
+    gl.viewport(0, 0, this.renderWidth, this.renderHeight)
     gl.clearColor(scene.background.r, scene.background.g, scene.background.b, scene.background.a)
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.enable(gl.BLEND)
@@ -203,10 +238,53 @@ export class WebGlSceneRenderer {
       if (strokeMarks.length) this.drawStrokes(strokeMarks, scene, multiply)
       if (points.length) this.drawPoints(points, scene, multiply)
     }
+    if (supersampled) {
+      // Downsample the high-resolution pass onto the canvas (or the post
+      // input) through mipmaps for stable, alias-free minification.
+      this.renderWidth = this.canvas.width
+      this.renderHeight = this.canvas.height
+      gl.bindTexture(gl.TEXTURE_2D, this.supersampleTexture)
+      gl.generateMipmap(gl.TEXTURE_2D)
+      if (hasEffects) {
+        this.prepareFramebuffer()
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.framebuffer)
+      } else {
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      }
+      gl.viewport(0, 0, this.canvas.width, this.canvas.height)
+      gl.disable(gl.BLEND)
+      gl.useProgram(this.blitProgram)
+      gl.bindVertexArray(this.blitVao)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.postBuffer)
+      attribute(gl, this.blitProgram, 'a_position', 2, 8, 0)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.supersampleTexture)
+      uniform1i(gl, this.blitProgram, 'u_source', 0)
+      gl.drawArrays(gl.TRIANGLES, 0, 6)
+      gl.bindVertexArray(null)
+      gl.enable(gl.BLEND)
+    }
     if (hasEffects) this.drawPost(scene)
     if (synchronize) gl.finish()
     else gl.flush()
     return scene.points.length + scene.rectangles.length + scene.paths.length + strokes.length + polygons.length
+  }
+
+  private prepareSupersample(width: number, height: number) {
+    let { gl } = this
+    gl.bindTexture(gl.TEXTURE_2D, this.supersampleTexture)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+    if (this.supersampleWidth !== width || this.supersampleHeight !== height) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      this.supersampleWidth = width
+      this.supersampleHeight = height
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.supersampleFramebuffer)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.supersampleTexture, 0)
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Supersampling framebuffer is incomplete')
   }
 
   private setBlend(multiply: boolean) {
@@ -248,6 +326,10 @@ export class WebGlSceneRenderer {
     gl.deleteVertexArray(this.postVao)
     gl.deleteFramebuffer(this.framebuffer)
     gl.deleteTexture(this.texture)
+    gl.deleteFramebuffer(this.supersampleFramebuffer)
+    gl.deleteTexture(this.supersampleTexture)
+    gl.deleteVertexArray(this.blitVao)
+    gl.deleteProgram(this.blitProgram)
     gl.deleteProgram(this.pointProgram)
     gl.deleteProgram(this.shapeProgram)
     gl.deleteProgram(this.postProgram)
@@ -273,7 +355,7 @@ export class WebGlSceneRenderer {
     gl.bindVertexArray(this.pointVao)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.pointBuffer)
     this.pointBufferBytes = uploadBuffer(gl, this.pointValues, length, this.pointBufferBytes)
-    gl.uniform2f(gl.getUniformLocation(this.pointProgram, 'u_viewport'), this.canvas.width, this.canvas.height)
+    gl.uniform2f(gl.getUniformLocation(this.pointProgram, 'u_viewport'), this.renderWidth, this.renderHeight)
     uniform1f(gl, this.pointProgram, 'u_multiply', multiply ? 1 : 0)
     this.cameraUniforms(this.pointProgram, scene)
     attribute(gl, this.pointProgram, 'a_position', 2, 32, 0)
@@ -363,8 +445,8 @@ export class WebGlSceneRenderer {
 
   private cameraUniforms(program: WebGLProgram, scene: Scene) {
     let { gl } = this
-    let minimum = Math.min(this.canvas.width, this.canvas.height)
-    gl.uniform2f(gl.getUniformLocation(program, 'u_aspect'), minimum / this.canvas.width, minimum / this.canvas.height)
+    let minimum = Math.min(this.renderWidth, this.renderHeight)
+    gl.uniform2f(gl.getUniformLocation(program, 'u_aspect'), minimum / this.renderWidth, minimum / this.renderHeight)
     gl.uniform2f(gl.getUniformLocation(program, 'u_cameraCenter'), scene.camera.center.x, scene.camera.center.y)
     gl.uniform2f(gl.getUniformLocation(program, 'u_cameraScale'), scene.camera.scale.x, scene.camera.scale.y)
   }
