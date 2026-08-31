@@ -237,10 +237,12 @@ button:disabled { color: var(--text-secondary); cursor: default; }
 .rail-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 10px 8px 8px 14px;
   border-bottom: 1px solid var(--border-subtle);
 }
+/* With group titles hidden, a single divider marks each group boundary. */
+.rail-cells fieldset + fieldset { border-top: 1px solid var(--border-subtle); }
 .rail-head b { font-size: 10.5px; font-weight: 600; color: var(--text-secondary); }
 .rail-head button {
   min-height: 22px;
@@ -338,10 +340,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   border-radius: 999px;
   background: linear-gradient(to right, var(--slider-fill) 0 var(--range-progress), var(--slider-track) var(--range-progress) 100%);
 }
-.range-control:hover > input[type="range"]::-webkit-slider-runnable-track,
-.range-control > input[type="range"]:active::-webkit-slider-runnable-track {
-  background: linear-gradient(to right, var(--accent) 0 var(--range-progress), var(--slider-track) var(--range-progress) 100%);
-}
 .range-control > input[type="range"]::-webkit-slider-thumb {
   width: 16px;
   height: 16px;
@@ -361,10 +359,6 @@ fieldset { margin: 0; padding: 0; border: 0; min-inline-size: 0; }
   height: 5px;
   border-radius: 999px;
   background: var(--slider-fill);
-}
-.range-control:hover > input[type="range"]::-moz-range-progress,
-.range-control > input[type="range"]:active::-moz-range-progress {
-  background: var(--accent);
 }
 .range-control > input[type="range"]::-moz-range-thumb {
   width: 16px;

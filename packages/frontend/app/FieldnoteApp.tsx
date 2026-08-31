@@ -33,7 +33,6 @@ export function FieldnoteApp() {
 
       <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
-          <b>Parameters</b>
           <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>
         </div>
         <div className="rail-cells">
@@ -229,7 +228,7 @@ function codeMirrorHostRef(node: HTMLDivElement | null) {
 }
 
 function ControlGroup({ title, children }: React.PropsWithChildren<{ title: string }>) {
-  return <fieldset><legend className="eyebrow">{title}</legend><div className="control-group">{children}</div></fieldset>
+  return <fieldset><legend className="sr-only">{title}</legend><div className="control-group">{children}</div></fieldset>
 }
 
 function ParameterControl({ parameterKey, definition, value }: { parameterKey: string; definition: StudyParameterDefinition; value: string | number | boolean }) {
