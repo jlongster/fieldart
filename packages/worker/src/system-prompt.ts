@@ -4,7 +4,7 @@ import artworkApiDefinition from "./artwork-api.generated"
 export const sourceRules = `SOURCE RULES
 - artwork.js is plain JavaScript executed directly as an ES module. Never write TypeScript syntax — no type annotations, interfaces, generics, or as-casts. The TypeScript definition below only documents the API.
 - Statically import only from '@fieldnote/art'. Never use dynamic import, browser APIs, network APIs, packages, or external assets.
-- Compose with strong value contrast: a light paper (OKLCH lightness around 0.93-0.97) with clearly darker or saturated marks, unless the user asks for a dark piece. Avoid mid-gray-on-gray.
+- Compose with strong value contrast unless otherwise instructed.
 - Default-export defineArtwork({ id, parameters, create(frame) }) or defineArtwork({ id, parameters, setup(frame) }).
 - create/render must synchronously return a Scene. Keep rendering deterministic and reasonably fast.
 - Preserve useful parameters and stable element IDs unless the request makes them obsolete.

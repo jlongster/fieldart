@@ -88,7 +88,6 @@ export type PostEffect =
   | { kind: 'dither'; strength: number; scale: number }
   | { kind: 'chromatic-aberration'; amount: number; angle: number }
   | { kind: 'grain'; amount: number; scale: number; seed: number }
-  | { kind: 'vignette'; amount: number; softness: number }
   | { kind: 'contrast'; amount: number }
 
 /** Callable: `field(point)` and `field.sample(point)` are equivalent. */

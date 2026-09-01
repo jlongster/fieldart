@@ -99,7 +99,6 @@ uniform vec2 u_resolution;
 uniform float u_aberration; uniform float u_aberrationAngle;
 uniform float u_dither; uniform float u_ditherScale;
 uniform float u_grain; uniform float u_grainScale; uniform float u_grainSeed;
-uniform float u_vignette; uniform float u_vignetteSoftness;
 uniform float u_contrast;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + u_grainSeed) * 43758.5453123); }
@@ -119,9 +118,6 @@ void main() {
     vec3 quantized = floor(value * 16.0 + threshold * u_dither) / 15.0;
     value = mix(value, quantized, clamp(u_dither, 0.0, 1.0));
   }
-  float edge = length(v_uv - 0.5) * 1.4142;
-  float vignette = smoothstep(max(0.0, 1.0 - u_vignetteSoftness), 1.0, edge);
-  value *= 1.0 - vignette * u_vignette;
   outputColor = vec4(clamp(value, 0.0, 1.0), center.a);
 }`
 
@@ -604,14 +600,12 @@ function resolveEffects(effects: Scene['effects']): Record<string, number> {
     u_aberration: 0, u_aberrationAngle: 0,
     u_dither: 0, u_ditherScale: 1,
     u_grain: 0, u_grainScale: 1, u_grainSeed: 1,
-    u_vignette: 0, u_vignetteSoftness: 0.5,
     u_contrast: 1,
   }
   for (let effect of effects) {
     if (effect.kind === 'chromatic-aberration') { output.u_aberration = effect.amount; output.u_aberrationAngle = effect.angle }
     if (effect.kind === 'dither') { output.u_dither = effect.strength; output.u_ditherScale = effect.scale }
     if (effect.kind === 'grain') { output.u_grain = effect.amount; output.u_grainScale = effect.scale; output.u_grainSeed = effect.seed }
-    if (effect.kind === 'vignette') { output.u_vignette = effect.amount; output.u_vignetteSoftness = effect.softness }
     if (effect.kind === 'contrast') output.u_contrast = effect.amount
   }
   return output

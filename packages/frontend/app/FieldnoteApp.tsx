@@ -34,7 +34,7 @@ export function FieldnoteApp() {
         <button className="primary" onClick={() => workspaceController.exportPng()}>Export</button>
       </nav>
 
-      {hasParameters && !state.externalAgent && <aside aria-label="Study controls" className="panel rail">
+      {hasParameters && <aside aria-label="Study controls" className="panel rail">
         <div className="rail-head">
           <b>Parameters</b>
           <button onClick={() => workspaceController.setParameters({ ...(state.definition ? defaults(state.definition.parameters) : {}) })}>Reset</button>

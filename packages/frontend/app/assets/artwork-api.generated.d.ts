@@ -112,10 +112,6 @@ export type PostEffect = {
 	scale: number;
 	seed: number;
 } | {
-	kind: "vignette";
-	amount: number;
-	softness: number;
-} | {
 	kind: "contrast";
 	amount: number;
 };
@@ -394,7 +390,6 @@ export declare function stippleBrush(options?: {
 export declare const dither: (strength?: number, scale?: number) => PostEffect;
 export declare const chromaticAberration: (amount?: number, angle?: number) => PostEffect;
 export declare const grain: (amount?: number, scale?: number, seed?: number) => PostEffect;
-export declare const vignette: (amount?: number, softness?: number) => PostEffect;
 export declare const contrast: (amount?: number) => PostEffect;
 export declare function post(scene: Scene, ...effects: PostEffect[]): Scene;
 interface RepeatOptions {
