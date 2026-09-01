@@ -99,7 +99,6 @@ uniform vec2 u_resolution;
 uniform float u_aberration; uniform float u_aberrationAngle;
 uniform float u_dither; uniform float u_ditherScale;
 uniform float u_grain; uniform float u_grainScale; uniform float u_grainSeed;
-uniform float u_contrast;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + u_grainSeed) * 43758.5453123); }
 void main() {
@@ -110,7 +109,6 @@ void main() {
     center.g,
     texture(u_scene, v_uv - direction).b
   );
-  value = (value - 0.5) * u_contrast + 0.5;
   float noise = hash(floor(gl_FragCoord.xy / max(0.25, u_grainScale))) - 0.5;
   value += noise * u_grain;
   if (u_dither > 0.0) {
@@ -600,13 +598,11 @@ function resolveEffects(effects: Scene['effects']): Record<string, number> {
     u_aberration: 0, u_aberrationAngle: 0,
     u_dither: 0, u_ditherScale: 1,
     u_grain: 0, u_grainScale: 1, u_grainSeed: 1,
-    u_contrast: 1,
   }
   for (let effect of effects) {
     if (effect.kind === 'chromatic-aberration') { output.u_aberration = effect.amount; output.u_aberrationAngle = effect.angle }
     if (effect.kind === 'dither') { output.u_dither = effect.strength; output.u_ditherScale = effect.scale }
     if (effect.kind === 'grain') { output.u_grain = effect.amount; output.u_grainScale = effect.scale; output.u_grainSeed = effect.seed }
-    if (effect.kind === 'contrast') output.u_contrast = effect.amount
   }
   return output
 }

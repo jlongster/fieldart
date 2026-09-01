@@ -111,9 +111,6 @@ export type PostEffect = {
 	amount: number;
 	scale: number;
 	seed: number;
-} | {
-	kind: "contrast";
-	amount: number;
 };
 /** Callable: `field(point)` and `field.sample(point)` are equivalent. */
 export interface ScalarField {
@@ -390,7 +387,6 @@ export declare function stippleBrush(options?: {
 export declare const dither: (strength?: number, scale?: number) => PostEffect;
 export declare const chromaticAberration: (amount?: number, angle?: number) => PostEffect;
 export declare const grain: (amount?: number, scale?: number, seed?: number) => PostEffect;
-export declare const contrast: (amount?: number) => PostEffect;
 export declare function post(scene: Scene, ...effects: PostEffect[]): Scene;
 interface RepeatOptions {
 	count: NumberSignal;

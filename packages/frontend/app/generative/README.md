@@ -46,7 +46,7 @@ return composeScene(scene({ background: '#f3edda' }), [
 - `signals` — dynamic values evaluated from normalized progress, arc length, index, and count
 - `lines` — line, circle, spiral, box, square, wave, zigzag, Lissajous, weighted composition, transforms, and repetition
 - `brushes` — dynamic round, spray, bristle, stipple-fill, and combined brushes
-- `post` — dither, chromatic aberration, grain, vignette, and contrast effects
+- `post` — dither, chromatic aberration, and grain effects
 - `art` — terse construction → brush → post artwork builder
 
 ## Parametric Artwork
@@ -82,8 +82,6 @@ return art()
     grain(0.025),
     chromaticAberration(0.0012),
     dither(0.18),
-    contrast(1.06),
-    vignette(0.08),
   )
   .build({ samples: 720, seed: 'twirl-001' })
 ```
