@@ -1,5 +1,5 @@
 import type { Env } from "./env"
-import { sourceRules } from "./system-prompt"
+import artworkApiDefinition from "./artwork-api.generated"
 import { parseToolCall, toolFailureText, toolResultText, type ToolOutcome, type ToolRequest } from "./tools"
 
 /**
@@ -101,7 +101,7 @@ async function callTool(env: Env, id: string | number, params: Record<string, un
   let name = typeof params.name === "string" ? params.name : ""
   let args = isRecord(params.arguments) ? params.arguments : {}
   if (name === "fieldart_api_reference") {
-    return toolText(id, `How to write a FieldArt artwork (artwork.js):\n\n${sourceRules}`)
+    return toolText(id, `The @fieldnote/art TypeScript API definition. artwork.js itself is plain JavaScript executed as an ES module; import only from '@fieldnote/art'.\n\n\`\`\`ts\n${artworkApiDefinition}\n\`\`\``)
   }
   let control = typeof args.controlID === "string" ? args.controlID.trim() : ""
   if (!control) return toolError(id, "controlID is required. Copy it from the FieldArt tab's external agent panel.")
